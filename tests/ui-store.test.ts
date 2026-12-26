@@ -252,7 +252,7 @@ describe('界面状态：事件反馈', () => {
     await s.dispatch({ type: 'openBox', seriesId: 'cat-ragdoll', tier: 'basic', useTicket: false });
     const [first, second] = s.snapshot.celebrations;
     expect(s.snapshot.celebrations).toHaveLength(2);
-    expect([first!.seriesId, second!.seriesId]).toEqual(['cat-orange', 'cat-ragdoll']);
+    expect([first, second]).toMatchObject([{ seriesId: 'cat-orange' }, { seriesId: 'cat-ragdoll' }]);
     expect(typeof first!.id).toBe('number');
     expect(typeof second!.id).toBe('number');
     expect(first!.id).not.toBe(second!.id);

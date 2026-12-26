@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canCheckin, dailyTasks, nextCheckinIndex, rollDaily } from '../src/engine/daily';
+import { canCheckin, dailyTasks, nextCheckinIndex, rollDaily, tasksOfDay } from '../src/engine/daily';
 import { localDateKey } from '../src/engine/time';
 import { T0, days, freshState } from './helpers';
 
@@ -47,11 +47,14 @@ describe('每日任务进度', () => {
     s.daily.opened = 5;
     s.daily.collected = 1;
     s.daily.claimed = ['collect1'];
+    s.park.day.counts = { plays: 2, stars: 9 };
     const t = dailyTasks(s, T0);
     expect(t.map(x => [x.id, x.progress, x.done, x.claimed])).toEqual([
       ['open3', 3, true, false],
       ['collect1', 1, true, true],
-      ['breakdown1', 0, false, false],
+      ['play3', 2, false, false],
+      ['stars5', 5, true, false],
+      ['memory1', 0, false, false],
     ]);
   });
 
@@ -61,6 +64,28 @@ describe('每日任务进度', () => {
     const t = dailyTasks(s, T0 + days(1));
     expect(t.every(x => x.progress === 0 && !x.claimed)).toBe(true);
     expect(s.daily.opened).toBe(3);
+  });
+});
+
+describe('每天抽哪些任务', () => {
+  it('老任务两个、小游戏三个，不重复；同一天每次一样，一个月里每种都抽到过', () => {
+    const seen = new Set<string>();
+    for (let d = 0; d < 30; d++) {
+      const date = localDateKey(T0 + days(d));
+      const ids = tasksOfDay(date).map(t => t.id);
+      expect(ids).toHaveLength(5);
+      expect(new Set(ids).size).toBe(5);
+      expect(ids.filter(id => ['open3', 'collect1', 'breakdown1'].includes(id))).toHaveLength(2);
+      expect(tasksOfDay(date).map(t => t.id)).toEqual(ids);
+      ids.forEach(id => seen.add(id));
+    }
+    expect(seen.size).toBe(12);
+  });
+
+  it('昨天的小游戏局数不算进今天', () => {
+    const s = freshState();
+    s.park.day.counts = { 'play:memory': 3, 'play:catch': 3, 'play:defense': 3 };
+    expect(dailyTasks(s, T0 + days(1)).every(t => t.progress === 0)).toBe(true);
   });
 });
 

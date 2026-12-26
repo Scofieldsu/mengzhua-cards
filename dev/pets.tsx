@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { ITEMS, PETS } from '../src/content';
+import { ITEMS, PETS, getItem } from '../src/content';
 import { PetView } from '../src/pets/PetView';
 import { stillMoments } from '../src/pets/behavior';
 import { ItemIcon } from '../src/pets/outfits';
@@ -56,10 +56,14 @@ function Actions() {
   );
 }
 
+/** 加 &pose=lie 看别的动作，&wear=scarf 看衣服合不合身 */
 function V2Breeds() {
-  return <div><h2>第二版 · 十四个新品种</h2><div class="row v2-grid">
+  const query = new URLSearchParams(location.search);
+  const pose = POSE_IDS.find(id => id === query.get('pose')) ?? 'sit';
+  const wear = getItem(query.get('wear') ?? '');
+  return <div><h2>狗和其他动物、三种长毛短毛卷毛猫</h2><div class="row v2-grid">
     {PETS.slice(7).map(pet => <div class="cell" key={pet.breed}>
-      <PetView breed={pet.breed} pose="sit" title={pet.defaultName} /><div>{pet.defaultName}</div>
+      <PetView breed={pet.breed} pose={pose} outfit={wear?.slot ? { [wear.slot]: wear.id } : {}} title={pet.defaultName} /><div>{pet.defaultName}</div>
     </div>)}
   </div></div>;
 }

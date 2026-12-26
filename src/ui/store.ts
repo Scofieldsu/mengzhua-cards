@@ -3,6 +3,8 @@ import type { BoxTier } from '../content/types';
 import { ECONOMY } from '../config/economy';
 import * as actions from '../engine/actions';
 import type { ActionResult, Ctx, GameError, GameEvent } from '../engine/actions';
+import type { GameId } from '../config/park';
+import type { GameResult, ParkLevelUp } from '../engine/park';
 import type { Rng } from '../engine/rng';
 import type { SaveState } from '../engine/state';
 import { TIER_NAME } from './model/format';
@@ -27,14 +29,17 @@ export type Action =
   | { type: 'feedPet'; seriesId: string; snackId: string }
   | { type: 'playWithPet'; seriesId: string; toyId: string }
   | { type: 'setOutfit'; seriesId: string; slot: 'head' | 'neck' | 'body'; itemId: string | null }
-  | { type: 'buyItem'; itemId: string; quantity: number };
+  | { type: 'buyItem'; itemId: string; quantity: number }
+  | { type: 'finishGame'; result: GameResult }
+  | { type: 'claimWeeklyTask'; taskId: string }
+  | { type: 'exchangeShards'; styleId: string };
 
 export type Dispatched =
   | { ok: true; state: SaveState; events: GameEvent[]; saved: boolean }
   | { ok: false; error: GameError };
 
 /** 底部导航的五个入口（宠物设计文档 §6.1） */
-export type Tab = 'open' | 'dex' | 'wall' | 'home' | 'tasks';
+export type Tab = 'open' | 'dex' | 'wall' | 'home' | 'park';
 
 export type Route =
   | { name: Tab }
@@ -43,6 +48,8 @@ export type Route =
   | { name: 'dress'; seriesId: string }
   | { name: 'shop'; tab: 'wear' | 'toy' | 'snack'; seriesId: string | null; focus: string | null }
   | { name: 'adopt'; seriesId: string }
+  | { name: 'game'; game: GameId }
+  | { name: 'shards' }
   | { name: 'settings'; back: Route };
 
 export interface Toast {
@@ -54,7 +61,8 @@ export interface Toast {
 /** 还没编号的庆祝内容。分开写是因为 Omit 联合类型会丢掉只在某一支上的字段 */
 export type CelebrationInput =
   | { kind: 'daily' | 'full'; seriesId: string; coins: number }
-  | { kind: 'level'; seriesId: string; level: number; coins?: number; ticket?: BoxTier };
+  | { kind: 'level'; seriesId: string; level: number; coins?: number; ticket?: BoxTier }
+  | { kind: 'park'; up: ParkLevelUp };
 
 /** 集齐奖励和宠物升级共用的庆祝弹窗 */
 export type Celebration = CelebrationInput & { id: number };
@@ -80,8 +88,10 @@ export interface Snapshot {
   toasts: Toast[];
   celebrations: Celebration[];
   dialogs: Dialog[];
-  /** 开盒动画和结果页：藏起顶栏和底部导航，庆祝弹窗等结果页关掉再弹 */
+  /** 开盒动画和结果页、小游戏进行中：藏起顶栏和底部导航，庆祝弹窗等结束再弹 */
   immersive: boolean;
+  /** App 切到了后台：小游戏要暂停 */
+  background: boolean;
 }
 
 export interface StoreDeps {
@@ -93,6 +103,7 @@ export interface StoreDeps {
 
 export const ERROR_TEXT: Record<GameError, string> = {
   unknown_series: '这个系列还没上架',
+  series_locked: '这个系列还没解锁',
   insufficient_coins: '爪爪币不够',
   no_ticket: '没有免费券了',
   card_not_found: '找不到这张卡',
@@ -116,6 +127,9 @@ export const ERROR_TEXT: Record<GameError, string> = {
   item_locked: '这件还不能穿',
   already_owned: '已经拥有了',
   bad_quantity: '数量不对',
+  level_locked: '先过前一关',
+  not_enough_shards: '萌爪碎片不够',
+  not_exchangeable: '这张卡换不了',
 };
 
 const SAVE_FAILED_TEXT = '保存失败';
@@ -143,6 +157,8 @@ export function feedbackFor(events: readonly GameEvent[]): { toasts: string[]; c
       coinToast.set(e.source, { index, amount });
       toasts[index] = `${COIN_SOURCE[e.source]} +${amount} 爪爪币`;
     } else if (e.type === 'ticketGained') toasts.push(`获得${TIER_NAME[e.tier]}免费券 ×1`);
+    else if (e.type === 'shardsGained') toasts.push(`获得萌爪碎片 ×${e.amount}`);
+    else if (e.type === 'parkLevelUp') celebrations.push({ kind: 'park', up: e.up });
     else if (e.type === 'setCompleted') celebrations.push({ kind: e.kind, seriesId: e.seriesId, coins: e.coins });
     else if (e.type === 'petLevelUp') {
       celebrations.push({
@@ -204,6 +220,12 @@ function apply(state: SaveState, action: Action, ctx: Ctx): ActionResult {
       return actions.setOutfit(state, action, ctx);
     case 'buyItem':
       return actions.buyItem(state, action, ctx);
+    case 'finishGame':
+      return actions.finishGame(state, action.result, ctx);
+    case 'claimWeeklyTask':
+      return actions.claimWeeklyTask(state, action, ctx);
+    case 'exchangeShards':
+      return actions.exchangeShards(state, action, ctx);
   }
 }
 
@@ -233,11 +255,12 @@ export class Store {
   private readonly listeners = new Set<() => void>();
   private readonly answers = new Map<number, (value: string) => void>();
   private readonly deps: StoreDeps;
+  private leaveHandler: (() => void) | null = null;
 
   constructor(game: SaveState, deps: StoreDeps) {
     this.deps = deps;
     this.latest = game;
-    this.snap = { game, route: { name: 'open' }, seriesId: SERIES[0]!.id, toasts: [], celebrations: [], dialogs: [], immersive: false };
+    this.snap = { game, route: { name: 'open' }, seriesId: SERIES[0]!.id, toasts: [], celebrations: [], dialogs: [], immersive: false, background: false };
   }
 
   get snapshot(): Snapshot {
@@ -251,6 +274,11 @@ export class Store {
 
   now(): number {
     return this.deps.now();
+  }
+
+  /** 小游戏一局的随机种子；局里的随机都从它来，开发页固定 ?seed= 时每次一样 */
+  newSeed(): number {
+    return Math.floor(this.deps.rng() * 0x100000000);
   }
 
   async dispatch(action: Action): Promise<Dispatched> {
@@ -281,12 +309,37 @@ export class Store {
     return saved;
   }
 
+  /** 换成另一份存档（导入、找回）。还没写完的旧动作不会再刷上界面；返回的那一页可能属于旧存档，改回开盒页 */
+  replaceGame(game: SaveState): void {
+    this.latest = game;
+    this.publishedSeq = ++this.seq;
+    const { route } = this.snap;
+    this.patch({ game, celebrations: [], route: route.name === 'settings' ? { name: 'settings', back: { name: 'open' } } : { name: 'open' } });
+  }
+
   go(route: Route): void {
     this.patch({ route });
   }
 
   selectSeries(seriesId: string): void {
     if (seriesId !== this.snap.seriesId) this.patch({ seriesId });
+  }
+
+  /** 沉浸时按返回键先问这个（小游戏用来暂停）；返回取消登记 */
+  onLeaveImmersive(handler: () => void): () => void {
+    this.leaveHandler = handler;
+    return () => {
+      if (this.leaveHandler === handler) this.leaveHandler = null;
+    };
+  }
+
+  leaveImmersive(): void {
+    if (this.leaveHandler) this.leaveHandler();
+    else this.setImmersive(false);
+  }
+
+  setBackground(background: boolean): void {
+    if (background !== this.snap.background) this.patch({ background });
   }
 
   setImmersive(immersive: boolean): void {
@@ -306,7 +359,8 @@ export class Store {
     const id = this.nextId++;
     const next: Celebration = c.kind === 'level'
       ? { id, kind: 'level', seriesId: c.seriesId, level: c.level, coins: c.coins, ticket: c.ticket }
-      : { id, kind: c.kind, seriesId: c.seriesId, coins: c.coins };
+      : c.kind === 'park' ? { id, kind: 'park', up: c.up }
+        : { id, kind: c.kind, seriesId: c.seriesId, coins: c.coins };
     this.patch({ celebrations: [...this.snap.celebrations, next] });
   }
 

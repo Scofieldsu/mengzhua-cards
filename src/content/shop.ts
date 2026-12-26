@@ -56,6 +56,12 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'ice-crown', name: '冰晶冠', kind: 'wear', slot: 'head', exclusiveFor: 'other-penguin' },
   { id: 'carrot-hat', name: '胡萝卜帽', kind: 'wear', slot: 'head', exclusiveFor: 'other-rabbit' },
   { id: 'seed-hat', name: '瓜子帽', kind: 'wear', slot: 'head', exclusiveFor: 'other-hamster' },
+  { id: 'kungfu-band', name: '功夫头带', kind: 'wear', slot: 'head', exclusiveFor: 'other-panda' },
+  { id: 'captain-hat', name: '船长帽', kind: 'wear', slot: 'head', exclusiveFor: 'other-otter' },
+  { id: 'swan-crown', name: '首席羽冠', kind: 'wear', slot: 'head', exclusiveFor: 'other-duck' },
+  { id: 'yuzu-hat', name: '柚子帽', kind: 'wear', slot: 'head', exclusiveFor: 'other-capybara' },
+  { id: 'mayor-hat', name: '市长礼帽', kind: 'wear', slot: 'head', exclusiveFor: 'other-hedgehog' },
+  { id: 'post-cap', name: '邮差帽', kind: 'wear', slot: 'head', exclusiveFor: 'other-seal' },
 ];
 
 const byId = new Map(ITEMS.map(item => [item.id, item]));

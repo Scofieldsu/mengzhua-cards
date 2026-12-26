@@ -3,7 +3,9 @@ import type { BreedId } from '../content/pets';
 import type { Slot } from '../content/shop';
 import { breedLook, type BreedLook } from './breeds';
 import { AnimalPetView } from './AnimalPetView';
+import { cloud } from './animalShapes';
 import { OutfitLayer } from './outfits';
+import { Specials } from './specials';
 import './pets.css';
 import {
   BODY_PATH, EAR_L, EAR_R, HEAD_PATH, INNER_L, INNER_R, STROKE, TAIL_PATH, VIEW_H, VIEW_W,
@@ -21,6 +23,18 @@ export interface PetViewProps {
 }
 
 let seq = 0;
+
+/** 左耳外廓、左耳里面；右耳左右翻过去 */
+const EARS = {
+  tall: ['M-58 -16 L-62 -80 Q-61 -89 -52 -84 L-10 -47 Z', 'M-50 -26 L-55 -72 L-24 -44 Z'],
+  bat: ['M-65 8 L-88 -46 Q-90 -57 -78 -55 L-24 -47 Z', 'M-60 -4 L-78 -44 L-36 -40 Z'],
+} as const;
+
+function catEars(look: BreedLook) {
+  if (look.ears !== 'tall' && look.ears !== 'bat') return { left: EAR_L, right: EAR_R, innerLeft: INNER_L, innerRight: INNER_R, mirror: undefined };
+  const [outer, inner] = EARS[look.ears];
+  return { left: outer, right: outer, innerLeft: inner, innerRight: inner, mirror: 'scale(-1 1)' };
+}
 
 function place(a: Anchor, extra = ''): string {
   return `translate(${a.x} ${a.y}) rotate(${a.rot}) ${extra}`;
@@ -90,34 +104,13 @@ function Pattern({ look, part }: { look: BreedLook; part: 'head' | 'body' }) {
       </g>
     );
   }
+  if (look.pattern === 'curls') {
+    const d = part === 'head'
+      ? 'M-34 -34 q5 -8 10 0 t10 0 M-12 -42 q5 -8 10 0 t10 0 M14 -34 q5 -8 10 0 t10 0'
+      : 'M-26 -14 q5 -7 10 0 t10 0 M8 -14 q5 -7 10 0 t10 0 M-30 6 q4 -6 8 0 M22 6 q4 -6 8 0';
+    return <path d={d} fill="none" stroke={c} stroke-width="3.4" stroke-linecap="round" />;
+  }
   return null;
-}
-
-function Specials({ look, pose }: { look: BreedLook; pose: PoseId }) {
-  if (pose !== 'special') return null;
-  const fill = look.pattern === 'solid' ? look.eye : look.patternColor;
-  if (look.special === 'stars') {
-    return (
-      <g fill={fill}>
-        <circle cx="64" cy="28" r="4" />
-        <circle cx="78" cy="48" r="2.5" />
-        <circle cx="58" cy="52" r="2" />
-      </g>
-    );
-  }
-  if (look.special === 'feathers') {
-    return (
-      <g fill={fill}>
-        <ellipse cx="66" cy="36" rx="3" ry="8" transform="rotate(-20 66 36)" />
-        <ellipse cx="78" cy="52" rx="2.4" ry="7" transform="rotate(16 78 52)" />
-      </g>
-    );
-  }
-  if (look.special === 'planets') return <circle cx="70" cy="40" r="7" fill={look.eye} />;
-  if (look.special === 'cards') return <rect x="60" y="30" width="12" height="16" rx="2" fill="#F7F1E8" stroke={STROKE} stroke-width="1.5" />;
-  if (look.special === 'cakes') return <rect x="58" y="34" width="16" height="12" rx="3" fill="#F3A3B5" stroke={STROKE} stroke-width="1.5" />;
-  if (look.special === 'leaves') return <ellipse cx="70" cy="40" rx="5" ry="9" fill="#7DAA62" transform="rotate(-24 70 40)" />;
-  return <rect x="58" y="32" width="16" height="12" rx="2" fill="#F4E2C4" stroke={STROKE} stroke-width="1.5" />;
 }
 
 /** 一只 Q 版宠物：品种参数 + 动作模板 + 按挂点穿上的衣服 */
@@ -132,6 +125,7 @@ export function PetView({ breed, pose = 'sit', outfit, facing = 1, title }: PetV
   const earFill = look.pattern === 'points' ? look.patternColor : look.base;
   const tailColor = look.pattern === 'points' || look.pattern === 'tuxedo' ? look.patternColor : look.base;
   const eyeH = 12 * p.eyes;
+  const ears = catEars(look);
   return (
     <svg class={`mzp-pet${pose === 'special' ? ' mzp-hop' : ''}`} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label={title ?? look.id} data-breed={breed} data-pose={pose}>
       <defs>
@@ -162,11 +156,13 @@ export function PetView({ breed, pose = 'sit', outfit, facing = 1, title }: PetV
           <ellipse key={i} cx={paw.x} cy={paw.y} rx="15" ry="9" fill={look.belly} stroke={STROKE} stroke-width="3" />
         ))}
         <g transform={place(p.head)}>
+          {look.ears === 'tuft' && <path d={cloud(46, 26, 10, 46)} fill={look.belly} stroke={STROKE} stroke-width="3" stroke-linejoin="round" />}
           <g class="mzp-ear">
-            <path d={EAR_L} fill={earFill} />
-            <path d={EAR_R} fill={earFill} />
-            <path d={INNER_L} fill={look.innerEar} />
-            <path d={INNER_R} fill={look.innerEar} />
+            {look.ears === 'tuft' && <path d="M-52 -66 L-58 -86 L-46 -72 M52 -66 L58 -86 L46 -72" fill={look.patternColor} stroke={STROKE} stroke-width="2.4" stroke-linejoin="round" />}
+            <path d={ears.left} fill={earFill} />
+            <path d={ears.right} transform={ears.mirror} fill={earFill} />
+            <path d={ears.innerLeft} fill={look.innerEar} />
+            <path d={ears.innerRight} transform={ears.mirror} fill={look.innerEar} />
           </g>
           <path d={HEAD_PATH} fill={look.base} />
           <g clip-path={`url(#${id}-head)`}>
@@ -180,11 +176,11 @@ export function PetView({ breed, pose = 'sit', outfit, facing = 1, title }: PetV
             <Pattern look={look} part="head" />
           </g>
           <path d={HEAD_PATH} fill="none" stroke={STROKE} stroke-width="3.2" />
-          <path d={EAR_L} fill="none" stroke={STROKE} stroke-width="3.2" />
-          <path d={EAR_R} fill="none" stroke={STROKE} stroke-width="3.2" />
+          <path d={ears.left} fill="none" stroke={STROKE} stroke-width="3.2" />
+          <path d={ears.right} transform={ears.mirror} fill="none" stroke={STROKE} stroke-width="3.2" />
           <g class="mzp-blink">
-            <ellipse cx="-26" cy="7" rx="10" ry={eyeH} fill={look.eye} />
-            <ellipse cx="26" cy="7" rx="10" ry={eyeH} fill={look.eye} />
+            <ellipse cx="-26" cy="7" rx="10" ry={eyeH} fill={look.eye} stroke={STROKE} stroke-width="2" />
+            <ellipse cx="26" cy="7" rx="10" ry={eyeH} fill={look.eye} stroke={STROKE} stroke-width="2" />
             <circle cx="-23" cy="3" r="3.2" fill="#fff" />
             <circle cx="29" cy="3" r="3.2" fill="#fff" />
           </g>

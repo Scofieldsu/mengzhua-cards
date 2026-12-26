@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- 调试包是另一个应用（包名带 .debug），和正式版同时装在手机上，名字要分得开 -->
+    <string name="app_name">萌爪测试版</string>
+    <string name="title_activity_main">萌爪测试版</string>
+</resources>

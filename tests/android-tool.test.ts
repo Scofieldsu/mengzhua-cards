@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   APK_LIMIT_BYTES,
+  RELEASE_CERT_SHA256,
   assertApk,
+  assertReleaseCert,
+  expectedIdentity,
   findJdk21,
   findSdk,
   gradleUserHome,
@@ -13,9 +16,11 @@ import {
   mirrorUrl,
   parseAaptList,
   parseBadging,
+  parseCertSha256,
   parseWrapperProperties,
   seedAction,
   seedGradleWrapper,
+  versionCodeOf,
   wrapperDistHash,
   wrapperZipPath,
   type ApkEntry,
@@ -38,7 +43,7 @@ function sha256(text: string): string {
 }
 
 const BADGING = [
-  "package: name='com.mengzhua.kahe' versionCode='2' versionName='0.2.0' platformBuildVersionName='16'",
+  "package: name='com.mengzhua.kahe' versionCode='201' versionName='0.2.1' platformBuildVersionName='16'",
   "sdkVersion:'26'",
   "targetSdkVersion:'37'",
   "application-label:'萌爪卡盒'",
@@ -52,6 +57,8 @@ const RESOURCES = [
   'com.mengzhua.kahe:drawable/splash:',
   'com.mengzhua.kahe:drawable/splash_icon:',
 ].join('\n');
+
+const RELEASE = expectedIdentity('release', '0.2.1');
 
 const PORTRAIT = 'android:screenOrientation="portrait"';
 
@@ -118,10 +125,35 @@ describe('安卓工具', () => {
 
   it('badging 对得上包名、版本和权限；有 INTERNET 或超过 60 MB 就报', () => {
     const info = parseBadging(BADGING);
-    expect(assertApk(info, PORTRAIT, RESOURCES, 20 * 1024 * 1024, ENTRIES)).toEqual([]);
+    expect(assertApk(RELEASE, info, PORTRAIT, RESOURCES, 20 * 1024 * 1024, ENTRIES)).toEqual([]);
     const withNet = parseBadging(`${BADGING}\nuses-permission: name='android.permission.INTERNET'`);
-    expect(assertApk(withNet, PORTRAIT, RESOURCES, 1024, ENTRIES).join('\n')).toContain('INTERNET');
-    expect(assertApk(info, PORTRAIT, RESOURCES, APK_LIMIT_BYTES, ENTRIES).join('\n')).toContain('60 MB');
+    expect(assertApk(RELEASE, withNet, PORTRAIT, RESOURCES, 1024, ENTRIES).join('\n')).toContain('INTERNET');
+    expect(assertApk(RELEASE, info, PORTRAIT, RESOURCES, APK_LIMIT_BYTES, ENTRIES).join('\n')).toContain('60 MB');
+  });
+
+  it('正式版和测试版是两个应用；认错、版本号没跟上都要报', () => {
+    expect(RELEASE).toEqual({ packageName: 'com.mengzhua.kahe', label: '萌爪卡盒', versionName: '0.2.1', versionCode: '201' });
+    const debug = expectedIdentity('debug', '0.2.1');
+    expect(debug).toMatchObject({ packageName: 'com.mengzhua.kahe.debug', label: '萌爪测试版' });
+    const problems = assertApk(debug, parseBadging(BADGING), PORTRAIT, RESOURCES, 1024, ENTRIES).join('\n');
+    expect(problems).toContain('包名是 com.mengzhua.kahe，应为 com.mengzhua.kahe.debug');
+    expect(problems).toContain('应用名是 萌爪卡盒');
+    expect(assertApk(expectedIdentity('release', '0.3.0'), parseBadging(BADGING), PORTRAIT, RESOURCES, 1024, ENTRIES)).toEqual(['版本是 0.2.1（201），应为 0.3.0（300）']);
+  });
+
+  it('versionCode 跟着版本号涨，而且比已经发出去的 2 大', () => {
+    const codes = ['0.2.1', '0.2.2', '0.3.0', '0.10.0', '1.0.0'].map(versionCodeOf);
+    expect(codes).toEqual([...codes].sort((a, b) => a - b));
+    expect(codes[0]).toBeGreaterThan(2);
+    expect(() => versionCodeOf('0.3')).toThrow('版本号');
+    expect(() => versionCodeOf('0.3.100')).toThrow('版本号');
+  });
+
+  it('正式版只认固定的那张签名证书', () => {
+    const line = (sha: string) => `Signer #1 certificate DN: CN=Mengzhua\nSigner #1 certificate SHA-256 digest: ${sha}\nSigner #1 certificate SHA-1 digest: ${'a'.repeat(40)}\n`;
+    expect(assertReleaseCert(parseCertSha256(line(RELEASE_CERT_SHA256)))).toEqual([]);
+    expect(assertReleaseCert(parseCertSha256(line('5'.repeat(64)))).join()).toContain('装不到旧版上面');
+    expect(assertReleaseCert([]).join()).toContain('没有签名');
   });
 
   it('aapt list -v 读出每个文件的名字和解压后的大小，表头表尾不算', () => {
@@ -138,14 +170,14 @@ describe('安卓工具', () => {
   it('缺启动图图标、res/ 下有超过 256 KB 的文件、还留着 splash.png 都要报', () => {
     const info = parseBadging(BADGING);
     const noIcon = RESOURCES.replace('com.mengzhua.kahe:drawable/splash_icon:', '');
-    expect(assertApk(info, PORTRAIT, noIcon, 1024, ENTRIES).join('\n')).toContain('drawable/splash_icon');
+    expect(assertApk(RELEASE, info, PORTRAIT, noIcon, 1024, ENTRIES).join('\n')).toContain('drawable/splash_icon');
     // dex 不在 res/ 下，再大也不算；res/ 下正好 256 KB 不报，多 1 字节就报
     const edge = [...ENTRIES, { name: 'res/a.png', bytes: 256 * 1024 }];
-    expect(assertApk(info, PORTRAIT, RESOURCES, 1024, edge)).toEqual([]);
+    expect(assertApk(RELEASE, info, PORTRAIT, RESOURCES, 1024, edge)).toEqual([]);
     const big = [...ENTRIES, { name: 'res/Zx.png', bytes: 256 * 1024 + 1 }];
-    expect(assertApk(info, PORTRAIT, RESOURCES, 1024, big).join('\n')).toContain('res/Zx.png');
+    expect(assertApk(RELEASE, info, PORTRAIT, RESOURCES, 1024, big).join('\n')).toContain('res/Zx.png');
     const splash = [...ENTRIES, { name: 'res/drawable-port-xxhdpi-v4/splash.png', bytes: 1000 }];
-    expect(assertApk(info, PORTRAIT, RESOURCES, 1024, splash).join('\n')).toContain('splash.png');
+    expect(assertApk(RELEASE, info, PORTRAIT, RESOURCES, 1024, splash).join('\n')).toContain('splash.png');
   });
 });
 

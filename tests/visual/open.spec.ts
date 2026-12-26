@@ -75,8 +75,15 @@ test('动物切换：猫、狗和其他宠物各显示自己的系列', async ({
   await expect(page.locator('.mz-series button')).toHaveCount(7);
   await page.getByRole('button', { name: '狗 ▾' }).click();
   await page.getByRole('menuitem', { name: '其他宠物' }).click();
-  await expect(page.locator('.mz-series button')).toHaveCount(4);
+  await expect(page.locator('.mz-series button')).toHaveCount(10);
   await expect(page.getByRole('button', { name: '其他宠物 ▾' })).toBeVisible();
+  // 锁着的系列点了只说明怎么解锁，不会切过去；开着的新系列照常切
+  await expect(page.locator('.mz-series button.locked')).toHaveText(['🔒海獭', '🔒柯尔鸭', '🔒水豚', '🔒极地邮局Q版']);
+  await page.locator('.mz-series [data-series="other-otter"]').click({ force: true });
+  await expect(page.getByText('乐园升到 5 级解锁「海獭」，去玩小游戏攒经验')).toBeVisible();
+  expect(await page.evaluate(() => window.__mzApp!.store.snapshot.seriesId)).toBe('other-red-panda');
+  await page.locator('.mz-series [data-series="other-panda"]').click();
+  expect(await page.evaluate(() => window.__mzApp!.store.snapshot.seriesId)).toBe('other-panda');
 });
 
 test('动物菜单盖住导航：点导航那块也只是关菜单；Esc、切页都会关掉', async ({ page }) => {

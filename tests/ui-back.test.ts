@@ -156,7 +156,7 @@ describe('返回键接上真的 store', () => {
     expect(b.exits()).toBe(0);
   });
 
-  it.each(['open', 'dex', 'wall', 'home', 'tasks'] as const)('主入口 %s：第一下只提示，两秒内第二下退出一次；隔满两秒重新提示', name => {
+  it.each(['open', 'dex', 'wall', 'home', 'park'] as const)('主入口 %s：第一下只提示，两秒内第二下退出一次；隔满两秒重新提示', name => {
     const b = wired({ name });
     b.press();
     expect(b.store.snapshot.toasts.map(t => [t.text, t.tone])).toEqual([['再按一次退出', 'info']]);

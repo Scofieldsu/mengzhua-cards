@@ -32,6 +32,8 @@ export interface Series {
   furImage: string;
   styles: Style[];
   art: ArtStyle;
+  /** 乐园升到这一级才能开这个系列；没有就是一开始就能开 */
+  parkLevel?: number;
 }
 
 export const BOX_TIERS: readonly BoxTier[] = ['basic', 'premium', 'deluxe'];

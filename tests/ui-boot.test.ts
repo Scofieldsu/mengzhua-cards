@@ -1,13 +1,42 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fixtureNow } from '../dev/fixtures';
+import { fixtureNow, midGame } from '../dev/fixtures';
 import { onCardFacesCleared, onCardFacesResumed } from '../src/cards/render';
 import { mulberry32 } from '../src/engine/rng';
 import type { VisibilitySource } from '../src/native/lifecycle';
-import { memoryKV } from '../src/save/storage';
+import { MAIN_KEY, memoryKV } from '../src/save/storage';
 import { startApp } from '../src/ui/boot';
 
 // 整个界面要 DOM；这里只看 startApp 接的前后台，换成什么都不渲染的组件，Preact 不会碰宿主节点
 vi.mock('../src/ui/app', () => ({ App: () => null }));
+
+describe('启动：自动备份', () => {
+  it('老玩家打开就备份一次，切到后台再看一次（一小时内不重复写）', async () => {
+    const written: string[] = [];
+    let now = fixtureNow();
+    let hide = () => {};
+    const doc = {
+      visibilityState: 'visible' as DocumentVisibilityState,
+      addEventListener: (_: 'visibilitychange', l: () => void) => { hide = l; },
+      removeEventListener: () => {},
+    };
+    const root = { nodeType: 1, namespaceURI: null, firstChild: null, childNodes: [] } as unknown as HTMLElement;
+    const handle = await startApp(root, {
+      kv: memoryKV({ [MAIN_KEY]: JSON.stringify(midGame(now)) }),
+      files: { exportFile: async () => true, importFile: async () => null, autoSupported: async () => true, autoBackup: async name => { written.push(name); } },
+      now: () => now,
+      rng: mulberry32(1),
+      haptics: { impact() {} },
+      probe: { supports: () => true, registerProperty: true, conicGradient: true },
+      visibility: doc as VisibilitySource,
+    });
+    await vi.waitFor(() => expect(written).toEqual(['自动备份-周二.json']));
+    now += 61 * 60_000;
+    doc.visibilityState = 'hidden';
+    hide();
+    await vi.waitFor(() => expect(written).toHaveLength(2));
+    handle.dispose();
+  });
+});
 
 describe('启动：前后台', () => {
   it('切到后台先清卡面缓存、再结算展示墙；回到前台通知卡面重画；dispose 后不再响应', async () => {
@@ -24,6 +53,7 @@ describe('启动：前后台', () => {
     const root = { nodeType: 1, namespaceURI: null, firstChild: null, childNodes: [] } as unknown as HTMLElement;
     const handle = await startApp(root, {
       kv: memoryKV(),
+      files: { exportFile: async () => true, importFile: async () => null, autoSupported: async () => false, autoBackup: async () => {} },
       now: fixtureNow,
       rng: mulberry32(1),
       haptics: { impact() {} },

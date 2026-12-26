@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ECONOMY } from '../src/config/economy';
+import { PARK } from '../src/config/park';
 import { BOX_TIERS, TIER_EDITION, VARIANTS, editionOf } from '../src/content/types';
 import { ALL_BONUS_ID } from '../src/engine/daily';
+import { simulate } from './economy-sim';
 
 const sum = (odds: readonly (readonly [unknown, number])[]) => odds.reduce((a, [, w]) => a + w, 0);
 
@@ -37,8 +39,23 @@ describe('经济配置不变量', () => {
   });
 
   it('每日任务 id 不重复，且不与额外奖励 id 冲突', () => {
-    const ids = ECONOMY.dailyTasks.map(t => t.id);
+    const ids = [...PARK.dailyTasks.classic, ...PARK.dailyTasks.park].map(t => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).not.toContain(ALL_BONUS_ID);
   });
+});
+
+describe('每天玩半小时，连玩 20 天', () => {
+  it('小游戏挣的约是挂机的一半，前几天更多；20 天左右解锁最后一个系列', () => {
+    const list = simulate({ days: 20, plays: 12, seed: 3 });
+    const total = (from: number, to: number, k: 'idle' | 'games') => list.slice(from - 1, to).reduce((n, d) => n + d[k], 0);
+    expect(total(1, 3, 'games')).toBeGreaterThan(total(1, 3, 'idle') * 0.5);
+    const later = total(6, 20, 'games') / total(6, 20, 'idle');
+    expect(later).toBeGreaterThan(0.35);
+    expect(later).toBeLessThan(0.8);
+    expect(list[4]!.level).toBeGreaterThanOrEqual(5);
+    expect(list[4]!.level).toBeLessThan(15);
+    expect(list[19]!.level).toBeGreaterThanOrEqual(18);
+    expect(list[19]!.level).toBeLessThan(26);
+  }, 60_000);
 });

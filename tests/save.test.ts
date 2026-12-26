@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ECONOMY } from '../src/config/economy';
-import { emptyPets, type PetState, type SaveState } from '../src/engine/state';
+import { SAVE_VERSION, emptyPets, type PetState, type SaveState } from '../src/engine/state';
 import { migrate } from '../src/save/migrate';
 import { validateSave } from '../src/save/schema';
 import { BACKUP_KEY, MAIN_KEY, RECOVERY_KEY, loadSave, memoryKV, writeSave, type KV } from '../src/save/storage';
@@ -142,7 +142,7 @@ describe('版本迁移', () => {
   });
 
   it('更高版本、缺版本号、非对象返回 null', () => {
-    expect(migrate({ ...freshState(), version: 3 })).toBeNull();
+    expect(migrate({ ...freshState(), version: SAVE_VERSION + 1 })).toBeNull();
     const { version: _v, ...noVersion } = freshState();
     expect(migrate(noVersion)).toBeNull();
     expect(migrate('save')).toBeNull();
@@ -153,6 +153,7 @@ describe('版本迁移', () => {
     const migrations = {
       0: (old: Record<string, unknown>) => ({ ...old, version: 1, settings: { haptics: true, skipAnimation: false } }),
       1: (old: Record<string, unknown>) => ({ ...old, version: 2 }),
+      2: (old: Record<string, unknown>) => ({ ...old, version: 3 }),
     };
     expect(migrate(v0, migrations)).toEqual(freshState());
     expect(migrate(v0, {})).toBeNull();
@@ -214,7 +215,7 @@ describe('恢复位：保存无法采用的存档', () => {
       set: (key, value) => inner.set(key, value),
     };
   }
-  const futureBlob = (coins: number) => JSON.stringify({ ...freshState({ coins }), version: 3 });
+  const futureBlob = (coins: number) => JSON.stringify({ ...freshState({ coins }), version: SAVE_VERSION + 1 });
 
   it('读取出错后新开一局，真实存档在两次写入后仍保存在恢复位', async () => {
     const realMain = JSON.stringify(freshState({ coins: 4321 }));
@@ -238,7 +239,7 @@ describe('恢复位：保存无法采用的存档', () => {
     await writeSave(kv, r.state);
     await writeSave(kv, r.state);
     const saved = JSON.parse(kv.data[RECOVERY_KEY]!);
-    expect(saved.version).toBe(3);
+    expect(saved.version).toBe(SAVE_VERSION + 1);
     expect(saved.coins).toBe(999);
   });
 
@@ -359,7 +360,7 @@ describe('存档第 2 版', () => {
 
   it('第 1 版迁移补上空的 pets，保留 createdAt 和全部旧字段', () => {
     const current = freshState({ coins: 42, createdAt: T0 - 1000, cards: [card('cat-orange-01')], rewards: { dailySet: ['cat-orange'], fullSet: [] } });
-    const { pets: _drop, ...rest } = current;
+    const { pets: _drop, park: _park, ...rest } = current;
     const v1 = { ...rest, version: 1 };
     expect(migrate(v1)).toEqual({ ...current, pets: emptyPets(current.daily.date) });
     expect(migrate(v1)!.createdAt).toBe(T0 - 1000);
@@ -367,7 +368,7 @@ describe('存档第 2 版', () => {
 
   it('新存档的 pets 是空的，日期跟 daily 一样', () => {
     const s = freshState();
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.pets).toEqual({ adopted: [], items: [], snacks: {}, today: { date: s.daily.date, perPet: {} } });
   });
 

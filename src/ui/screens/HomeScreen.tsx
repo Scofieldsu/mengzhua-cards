@@ -8,7 +8,7 @@ import { RoomBackdrop } from '../../pets/room';
 import { TopBar } from '../components/TopBar';
 import { useReducedMotion, useServices, useSnapshot } from '../hooks';
 import { seriesShortName } from '../model/format';
-import { topDailyProgress } from '../model/home';
+import { roomCount, roomRange, topDailyProgress } from '../model/home';
 import { adoptablePets, petPanel } from '../model/pets';
 import './home.css';
 
@@ -77,9 +77,14 @@ export function HomeScreen() {
   const [draft, setDraft] = useState('');
   const [poseOf, holdPose] = usePoseHold();
   const now = store.now();
-  const pets = game.pets.adopted;
+  const all = game.pets.adopted;
+  const rooms = roomCount(all.length);
+  /** null 是最后一间：刚领养的住在那里 */
+  const [room, setRoom] = useState<number | null>(null);
+  const shown = Math.min(room ?? rooms - 1, rooms - 1);
+  const pets = all.slice(...roomRange(all.length, shown));
   const toys = game.pets.items.filter(id => FLOOR_TOYS.includes(id));
-  const moments = reduced ? stillMoments(pets.length) : herdBehavior(game.createdAt >>> 0, pets.length, elapsed, game.pets.items);
+  const moments = reduced ? stillMoments(pets.length) : herdBehavior((game.createdAt + shown * 7919) >>> 0, pets.length, elapsed, game.pets.items);
   const waiting = adoptablePets(game);
   const panel = selected ? petPanel(game, selected, now) : null;
 
@@ -115,7 +120,7 @@ export function HomeScreen() {
     <section class="mz-screen" data-screen="home" data-ready={ready ? 'true' : 'false'}>
       <TopBar
         title="家"
-        sub={<button class="mz-shop-link" onClick={() => store.go({ name: 'shop', tab: 'wear', seriesId: pets.at(-1)?.seriesId ?? null, focus: null })}>商店</button>}
+        sub={<button class="mz-shop-link" onClick={() => store.go({ name: 'shop', tab: 'wear', seriesId: all.at(-1)?.seriesId ?? null, focus: null })}>商店</button>}
       />
       <div class="mz-home">
         <div class="mz-home-stage">
@@ -123,7 +128,7 @@ export function HomeScreen() {
           {toys.map(id => {
             const at = TOY_ANCHORS[id]!;
             return (
-              <div key={id} class="mz-toy" style={{ left: `${at.x}%`, top: `${at.y}%` }} data-toy={id}>
+              <div key={id} class="mz-toy" style={{ left: `${at.x}%`, top: `${at.y}%`, zIndex: at.y }} data-toy={id}>
                 <ItemIcon itemId={id} />
               </div>
             );
@@ -135,8 +140,8 @@ export function HomeScreen() {
             return (
               <button
                 key={pet.seriesId}
-                class={`mz-pet-hit${index === pets.length - 1 ? ' newest' : ''}`}
-                style={{ left: `${moment.x}%`, top: `${moment.y}%`, transform: `translate(-50%, -100%) scale(${moment.scale})` }}
+                class={`mz-pet-hit${pet === all.at(-1) ? ' newest' : ''}`}
+                style={{ left: `${moment.x}%`, top: `${moment.y}%`, zIndex: Math.round(moment.y), transform: `translate(-50%, -100%) scale(${moment.scale})` }}
                 data-pet={pet.seriesId}
                 onClick={() => { setSelected(pet.seriesId); setMenu(null); setRenaming(false); buzz('light'); }}
               >
@@ -151,6 +156,11 @@ export function HomeScreen() {
             );
           })}
         </div>
+        {rooms > 1 && (
+          <button class="mz-room-switch" data-testid="room-switch" onClick={() => { setRoom((shown + 1) % rooms); setSelected(null); setMenu(null); setRenaming(false); }}>
+            房间 {shown + 1}/{rooms} · 去隔壁 ›
+          </button>
+        )}
         {waiting.length > 0 && (
           <button class="mz-adopt-banner" onClick={() => store.go({ name: 'adopt', seriesId: waiting[0]!.seriesId })}>
             有 {waiting.length} 只宠物等你领养

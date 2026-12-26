@@ -1,4 +1,6 @@
+import { emptyPark, mondayKey } from '../engine/park';
 import { SAVE_VERSION, emptyPets, type SaveState } from '../engine/state';
+import { repairSave } from './repair';
 import { validateSave } from './schema';
 
 export type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
@@ -19,6 +21,11 @@ function dailyDateOf(old: Record<string, unknown>): string {
 /** 第 1 版 → 第 2 版：补上空的 pets，today.date 用存档里的 daily.date。createdAt 原样保留 */
 export const MIGRATIONS: Record<number, Migration> = {
   1: old => ({ ...old, version: 2, pets: emptyPets(dailyDateOf(old)) }),
+  // 第 2 版 → 第 3 版（0.4.0）：补上空的乐园，日期同样取存档里的 daily.date
+  2: old => {
+    const date = dailyDateOf(old);
+    return { ...old, version: 3, park: emptyPark(date, mondayKey(new Date(`${date}T12:00:00`).getTime())) };
+  },
 };
 
 export function migrate(raw: unknown, migrations: Record<number, Migration> = MIGRATIONS): SaveState | null {
@@ -33,5 +40,6 @@ export function migrate(raw: unknown, migrations: Record<number, Migration> = MI
     v += 1;
     if (cur.version !== v) return null;
   }
-  return validateSave(cur) ? cur : null;
+  const repaired = repairSave(cur);
+  return validateSave(repaired) ? repaired : null;
 }

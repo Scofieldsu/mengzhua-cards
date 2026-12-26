@@ -7,7 +7,7 @@ describe('内容数据', () => {
     expect(SERIES.slice(0, 7).map(s => s.id)).toEqual(['cat-orange', 'cat-ragdoll', 'cat-british', 'cat-siamese', 'cat-sweets', 'cat-wuxia', 'cat-office']);
     expect(seriesOfAnimal('cat')).toHaveLength(10);
     expect(seriesOfAnimal('dog')).toHaveLength(7);
-    expect(seriesOfAnimal('other')).toHaveLength(4);
+    expect(seriesOfAnimal('other')).toHaveLength(10);
     expect(SERIES.slice(0, 7).filter(s => s.art === 'photo').map(s => s.id)).toEqual(['cat-orange', 'cat-ragdoll', 'cat-british', 'cat-siamese']);
     expect(SERIES.slice(0, 7).filter(s => s.art === 'chibi').map(s => s.id)).toEqual(['cat-sweets', 'cat-wuxia', 'cat-office']);
   });
@@ -31,7 +31,7 @@ describe('内容数据', () => {
 
   it('款式 id 全局唯一且都能查到', () => {
     const ids = SERIES.flatMap(s => s.styles.map(x => x.id));
-    expect(new Set(ids).size).toBe(189);
+    expect(new Set(ids).size).toBe(243);
     for (const id of ids) expect(getStyle(id)?.style.id).toBe(id);
   });
 

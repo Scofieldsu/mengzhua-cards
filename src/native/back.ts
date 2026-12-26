@@ -25,11 +25,12 @@ export interface BackHost {
   now(): number;
 }
 
-/** 设置回到进来的那一页；款式回到图鉴或展示墙；换装、商店、领养回到家。五个主入口没有上一页 */
+/** 设置回到进来的那一页；款式回到图鉴或展示墙；换装、商店、领养回到家；小游戏、碎片兑换回到乐园。五个主入口没有上一页 */
 export function parentRoute(route: BackRoute): BackRoute | null {
   if (route.name === 'settings' && route.back && typeof route.back !== 'string') return route.back;
   if (route.name === 'style' && typeof route.back === 'string') return { name: route.back };
   if (route.name === 'dress' || route.name === 'shop' || route.name === 'adopt') return { name: 'home' };
+  if (route.name === 'game' || route.name === 'shards') return { name: 'park' };
   return null;
 }
 

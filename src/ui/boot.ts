@@ -3,16 +3,20 @@ import { clearCardFaces, resumeCardFaces } from '../cards/render';
 import type { Rng } from '../engine/rng';
 import type { Haptics } from '../native/haptics';
 import { watchAppVisibility, type VisibilitySource } from '../native/lifecycle';
-import { loadSave, writeSave, type KV } from '../save/storage';
+import type { SaveFiles } from '../native/saveFiles';
+import { adoptSave, loadSave, readRecovery, writeSave, type KV } from '../save/storage';
 import { installBackButton } from './back';
 import { App } from './app';
 import { bootNotices } from './model/notices';
 import { missingFeatures, type WebViewProbe } from './model/webview';
+import { SaveCare } from './saveCare';
 import { SaveQueue } from './saveQueue';
 import { Store } from './store';
+import { APP_VERSION } from './version';
 
 export interface BootDeps {
   kv: KV;
+  files: SaveFiles;
   now(): number;
   rng: Rng;
   haptics: Haptics;
@@ -39,7 +43,8 @@ export interface AppHandle {
 
 /**
  * 启动（设计文档 §9）：读存档 → 建 store → 新开了局或换用了备份就马上写一次主存档 →
- * 排好启动说明（存档恢复、WebView 太旧）→ 渲染。App 切到后台时先结算展示墙再存档（§8.5）
+ * 排好启动说明（存档恢复、WebView 太旧）→ 渲染。App 切到后台时先结算展示墙再存档（§8.5），
+ * 启动后和切到后台时各看一次要不要自动备份
  */
 export async function startApp(root: HTMLElement, deps: BootDeps): Promise<AppHandle> {
   const loaded = await loadSave(deps.kv, deps.now());
@@ -47,15 +52,18 @@ export async function startApp(root: HTMLElement, deps: BootDeps): Promise<AppHa
   const store = new Store(loaded.state, { now: deps.now, rng: deps.rng, save: state => queue.save(state) });
   if (loaded.source !== 'main') void store.persist();
   for (const notice of bootNotices(loaded, missingFeatures(deps.probe))) void store.ask(notice);
-  render(h(App, { services: { store, haptics: deps.haptics, forceFallback: deps.forceFallback ?? false } }), root);
+  const care = new SaveCare({ store, queue, kv: deps.kv, slots: { readRecovery, adoptSave }, files: deps.files, now: deps.now, appVersion: APP_VERSION });
+  render(h(App, { services: { store, care, haptics: deps.haptics, forceFallback: deps.forceFallback ?? false } }), root);
+  void care.autoBackup();
   const offBack = installBackButton(store, deps.now);
   const unwatch = watchAppVisibility(visible => {
+    store.setBackground(!visible);
     if (visible) {
       resumeCardFaces();
       return;
     }
     clearCardFaces();
-    void store.dispatch({ type: 'settleWall' });
+    void store.dispatch({ type: 'settleWall' }).then(() => care.autoBackup());
   }, deps.visibility);
   return {
     store,

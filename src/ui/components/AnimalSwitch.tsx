@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { createPortal } from 'preact';
 import { ANIMALS, getSeries, seriesOfAnimal } from '../../content';
 import { useServices, useSnapshot } from '../hooks';
@@ -14,7 +14,8 @@ export function AnimalSwitch({ inactive = false }: { inactive?: boolean }) {
   useEffect(() => {
     if (inactive) setOpen(false);
   }, [inactive]);
-  useEffect(() => {
+  // 菜单一显示就要能用 Esc 关：useEffect 等画完才登记，按得快会漏掉
+  useLayoutEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);

@@ -79,8 +79,10 @@ describe('界面小工具', () => {
   });
 
   it('导航五个入口的顺序；详情页和设置页算进打开它们的入口', () => {
-    expect(TABS.map(t => t.label)).toEqual(['开盒', '图鉴', '展示墙', '家', '任务']);
+    expect(TABS.map(t => t.label)).toEqual(['开盒', '图鉴', '展示墙', '家', '乐园']);
     expect(tabOf({ name: 'wall' })).toBe('wall');
+    expect(tabOf({ name: 'game', game: 'duel' })).toBe('park');
+    expect(tabOf({ name: 'shards' })).toBe('park');
     expect(tabOf({ name: 'style', styleId: 'cat-orange-01', back: 'dex' })).toBe('dex');
     expect(tabOf({ name: 'settings', back: { name: 'home' } })).toBe('home');
     expect(tabOf({ name: 'settings', back: { name: 'style', styleId: 'cat-orange-01', back: 'dex' } })).toBe('dex');
@@ -101,7 +103,7 @@ describe('界面小工具', () => {
   });
 });
 
-describe('任务入口的红点', () => {
+describe('乐园入口的红点', () => {
   const checkedIn = () => {
     const s = midGame(NOW);
     s.checkin.lastDate = localDateKey(NOW);
@@ -113,16 +115,17 @@ describe('任务入口的红点', () => {
     expect(taskAttention(midGame(NOW), NOW)).toBe(true);
   });
 
-  it('签到过、没有做完没领的任务：不亮；开满 3 盒（任务做完没领）：亮', () => {
+  it('签到过、没有做完没领的任务：不亮；分解了 1 张（任务做完没领）：亮', () => {
     const s = checkedIn();
     expect(taskAttention(s, NOW)).toBe(false);
-    s.daily.opened = 3;
+    s.daily.brokeDown = 1;
     expect(taskAttention(s, NOW)).toBe(true);
   });
 
-  it('三个任务都领了：全勤奖励没领时亮，领了不亮', () => {
+  it('五个任务都领了：全勤奖励没领时亮，领了不亮', () => {
     const s = checkedIn();
-    s.daily = { ...s.daily, opened: 3, collected: 1, brokeDown: 1, claimed: ['open3', 'collect1', 'breakdown1'] };
+    s.daily = { ...s.daily, collected: 1, brokeDown: 1, claimed: ['collect1', 'breakdown1', 'win2', 'stars5', 'defense1'] };
+    s.park.day = { date: localDateKey(NOW), counts: { wins: 2, stars: 5, 'play:defense': 1 }, shards: 0 };
     expect(taskAttention(s, NOW)).toBe(true);
     s.daily.claimed.push('all');
     expect(taskAttention(s, NOW)).toBe(false);
@@ -176,6 +179,6 @@ describe('开发页的存档', () => {
   });
 
   it('每种存档都有用例', () => {
-    expect([...FIXTURE_SAVES]).toEqual(['new', 'mid', 'corrupt', 'backup', 'future', 'pets', 'adopt']);
+    expect([...FIXTURE_SAVES]).toEqual(['new', 'mid', 'corrupt', 'backup', 'future', 'pets', 'adopt', 'crowd']);
   });
 });

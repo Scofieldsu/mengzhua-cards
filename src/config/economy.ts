@@ -2,15 +2,6 @@ import type { BoxTier, Rarity, Variant } from '../content/types';
 import type { Weighted } from '../engine/rng';
 
 export type CheckinReward = { coins: number } | { ticket: BoxTier };
-export type DailyCounter = 'opened' | 'collected' | 'brokeDown';
-
-export interface DailyTaskDef {
-  id: string;
-  label: string;
-  counter: DailyCounter;
-  target: number;
-  reward: number;
-}
 
 export interface EconomyConfig {
   boxPrice: Record<BoxTier, number>;
@@ -29,7 +20,6 @@ export interface EconomyConfig {
   wall: { initialSlots: number; maxSlots: number; unlockCost: readonly number[] };
   breakdownFactor: number;
   checkin: readonly CheckinReward[];
-  dailyTasks: readonly DailyTaskDef[];
   dailyAllBonus: number;
   setRewards: { dailySet: number; fullSet: number };
   newPlayer: { coins: number; tickets: Record<BoxTier, number> };
@@ -76,11 +66,6 @@ export const ECONOMY: EconomyConfig = {
   wall: { initialSlots: 6, maxSlots: 12, unlockCost: [2000, 5000, 10000, 20000, 40000, 80000] },
   breakdownFactor: 2,
   checkin: [{ coins: 100 }, { coins: 150 }, { coins: 200 }, { coins: 250 }, { coins: 300 }, { coins: 400 }, { ticket: 'premium' }],
-  dailyTasks: [
-    { id: 'open3', label: '开 3 个盒子', counter: 'opened', target: 3, reward: 100 },
-    { id: 'collect1', label: '收取展示墙 1 次', counter: 'collected', target: 1, reward: 50 },
-    { id: 'breakdown1', label: '分解 1 张重复卡', counter: 'brokeDown', target: 1, reward: 50 },
-  ],
   dailyAllBonus: 150,
   setRewards: { dailySet: 500, fullSet: 5000 },
   newPlayer: { coins: 600, tickets: { basic: 3, premium: 0, deluxe: 0 } },

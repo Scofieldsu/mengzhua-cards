@@ -273,6 +273,13 @@ body {
   color: #fff;
   box-shadow: none;
 }
+.mz-series button.locked {
+  opacity: 0.62;
+}
+.mz-series .lock {
+  margin-right: 4px;
+  font-size: 12px;
+}
 .mz-series .badge {
   position: absolute;
   top: -5px;
@@ -466,6 +473,11 @@ body {
   line-height: 1.35;
   white-space: pre-line;
   pointer-events: none;
+}
+.mz-row-btn {
+  flex: none;
+  padding: 8px 18px;
+  font-size: 14px;
 }
 .mz-row span.value {
   color: var(--mz-muted);

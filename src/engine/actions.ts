@@ -1,11 +1,13 @@
-import { getSeries } from '../content';
+import { PARK } from '../config/park';
+import { getSeries, getStyle } from '../content';
 import { getPet } from '../content/pets';
 import { getItem, type Slot } from '../content/shop';
 import { editionOf, type BoxTier } from '../content/types';
 import { ECONOMY } from '../config/economy';
-import { breakdownValue, canBreakDown, grantSetRewards, ownedEditions } from './collection';
+import { breakdownValue, canBreakDown, grantSetRewards, isSeriesOpen, ownedEditions } from './collection';
 import { ALL_BONUS_ID, canCheckin, dailyTasks, nextCheckinIndex, rollDaily } from './daily';
 import { rollCard } from './gacha';
+import { canPlayLevel, countPark, rollPark, settleGame, weeklyTasks, type GameResult, type GameRewards, type ParkLevelUp } from './park';
 import { findPet, grantAffinity, normalizePetName, petDay, petLevel, rollPetDay, type LevelUp } from './pets';
 import type { Rng } from './rng';
 import { purchase } from './shop';
@@ -19,19 +21,23 @@ export interface Ctx {
 }
 
 export type GameError =
-  | 'unknown_series' | 'insufficient_coins' | 'no_ticket'
+  | 'unknown_series' | 'series_locked' | 'insufficient_coins' | 'no_ticket'
   | 'card_not_found' | 'card_on_wall' | 'last_copy'
   | 'slot_locked' | 'max_slots'
   | 'already_checked_in' | 'unknown_task' | 'task_not_done' | 'already_claimed'
   | 'not_adoptable' | 'already_adopted' | 'bad_name' | 'unknown_pet'
   | 'daily_limit' | 'no_snack' | 'unknown_item' | 'not_owned'
-  | 'wrong_slot' | 'item_locked' | 'already_owned' | 'bad_quantity';
+  | 'wrong_slot' | 'item_locked' | 'already_owned' | 'bad_quantity'
+  | 'level_locked' | 'not_enough_shards' | 'not_exchangeable';
 
 export type GameEvent =
   | { type: 'cardObtained'; card: CardInstance; isNew: boolean; pityTriggered: boolean }
   | { type: 'setCompleted'; seriesId: string; kind: 'daily' | 'full'; coins: number }
   | { type: 'coinsGained'; amount: number; source: 'collect' | 'breakdown' | 'checkin' | 'task' }
-  | { type: 'ticketGained'; tier: BoxTier; source: 'checkin' }
+  | { type: 'ticketGained'; tier: BoxTier; source: 'checkin' | 'weekly' }
+  | { type: 'shardsGained'; amount: number }
+  | { type: 'gameFinished'; result: GameResult; rewards: GameRewards }
+  | { type: 'parkLevelUp'; up: ParkLevelUp }
   | { type: 'petAdopted'; seriesId: string }
   | { type: 'affinityGained'; seriesId: string; amount: number; source: 'pat' | 'snack' | 'toy' | 'first_wear' }
   | { type: 'petLevelUp'; seriesId: string; level: number; coins?: number; ticket?: BoxTier }
@@ -48,6 +54,7 @@ function begin(state: SaveState, now: number): SaveState {
   const s = structuredClone(state);
   rollDaily(s, now);
   rollPetDay(s, now);
+  rollPark(s, now);
   return s;
 }
 
@@ -59,7 +66,9 @@ function levelEvent(seriesId: string, up: LevelUp): GameEvent {
 }
 
 export function openBox(state: SaveState, p: { seriesId: string; tier: BoxTier; useTicket: boolean }, ctx: Ctx): ActionResult {
-  if (!getSeries(p.seriesId)) return fail('unknown_series');
+  const series = getSeries(p.seriesId);
+  if (!series) return fail('unknown_series');
+  if (!isSeriesOpen(state, series)) return fail('series_locked');
   const s = begin(state, ctx.now);
   if (p.useTicket) {
     if (s.tickets[p.tier] < 1) return fail('no_ticket');
@@ -77,6 +86,7 @@ export function openBox(state: SaveState, p: { seriesId: string; tier: BoxTier; 
   s.cards.push(card);
   s.pity[p.seriesId] = roll.rarity === 'sp' ? 0 : (s.pity[p.seriesId] ?? 0) + 1;
   s.daily.opened += 1;
+  countPark(s, 'opened');
   const events: GameEvent[] = [{ type: 'cardObtained', card, isNew, pityTriggered: roll.pityTriggered }];
   for (const c of grantSetRewards(s, p.seriesId)) events.push({ type: 'setCompleted', ...c });
   return done(s, events);
@@ -120,6 +130,7 @@ export function collectWall(state: SaveState, ctx: Ctx): ActionResult {
   s.wall.bank -= amount;
   s.coins += amount;
   s.daily.collected += 1;
+  countPark(s, 'collected');
   return done(s, [{ type: 'coinsGained', amount, source: 'collect' }]);
 }
 
@@ -143,6 +154,7 @@ export function breakDown(state: SaveState, p: { cardId: string }, ctx: Ctx): Ac
   s.cards = s.cards.filter(c => c.id !== p.cardId);
   s.coins += amount;
   s.daily.brokeDown += 1;
+  countPark(s, 'brokeDown');
   return done(s, [{ type: 'coinsGained', amount, source: 'breakdown' }]);
 }
 
@@ -179,6 +191,45 @@ export function claimDailyAllBonus(state: SaveState, ctx: Ctx): ActionResult {
   s.daily.claimed.push(ALL_BONUS_ID);
   s.coins += ECONOMY.dailyAllBonus;
   return done(s, [{ type: 'coinsGained', amount: ECONOMY.dailyAllBonus, source: 'task' }]);
+}
+
+/** 小游戏结束，统一发奖。小游戏自己不碰存档；中途退出不调用它 */
+export function finishGame(state: SaveState, p: GameResult, ctx: Ctx): ActionResult {
+  if (!canPlayLevel(state, p.game, p.level)) return fail('level_locked');
+  const s = begin(state, ctx.now);
+  const { rewards, levelUps } = settleGame(s, p);
+  return done(s, [
+    { type: 'gameFinished', result: { game: p.game, level: p.level, score: p.score, stars: p.stars, won: p.won, progress: p.progress, seconds: p.seconds }, rewards },
+    ...levelUps.map((up): GameEvent => ({ type: 'parkLevelUp', up })),
+  ]);
+}
+
+export function claimWeeklyTask(state: SaveState, p: { taskId: string }, ctx: Ctx): ActionResult {
+  const s = begin(state, ctx.now);
+  const task = weeklyTasks(s, ctx.now).find(t => t.id === p.taskId);
+  if (!task) return fail('unknown_task');
+  if (task.claimed) return fail('already_claimed');
+  if (!task.done) return fail('task_not_done');
+  s.park.week.claimed.push(task.id);
+  s.tickets[task.ticket] += 1;
+  s.park.shards += task.shards;
+  return done(s, [{ type: 'ticketGained', tier: task.ticket, source: 'weekly' }, { type: 'shardsGained', amount: task.shards }]);
+}
+
+/** 用碎片换一张还没有的普通或稀有日常版卡 */
+export function exchangeShards(state: SaveState, p: { styleId: string }, ctx: Ctx): ActionResult {
+  const found = getStyle(p.styleId);
+  if (!found || found.style.rarity === 'sp' || ownedEditions(state, p.styleId).has('daily')) return fail('not_exchangeable');
+  if (!isSeriesOpen(state, found.series)) return fail('series_locked');
+  if (state.park.shards < PARK.shards.exchange) return fail('not_enough_shards');
+  const s = begin(state, ctx.now);
+  s.park.shards -= PARK.shards.exchange;
+  const card: CardInstance = { id: `c${s.nextCardId}`, styleId: p.styleId, variant: 'daily', obtainedAt: ctx.now };
+  s.nextCardId += 1;
+  s.cards.push(card);
+  const events: GameEvent[] = [{ type: 'cardObtained', card, isNew: true, pityTriggered: false }];
+  for (const c of grantSetRewards(s, found.series.id)) events.push({ type: 'setCompleted', ...c });
+  return done(s, events);
 }
 
 export function adoptPet(state: SaveState, p: { seriesId: string; name: string }, ctx: Ctx): ActionResult {

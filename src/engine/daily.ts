@@ -1,4 +1,7 @@
-import { ECONOMY, type DailyTaskDef } from '../config/economy';
+import { ECONOMY } from '../config/economy';
+import { PARK, type DailyTaskDef } from '../config/park';
+import { dateRng } from './park';
+import type { Rng } from './rng';
 import type { DailyState, SaveState } from './state';
 import { localDateKey } from './time';
 
@@ -31,11 +34,28 @@ export interface TaskStatus extends DailyTaskDef {
   claimed: boolean;
 }
 
+/** 从 list 里抽 n 个，保持原来的先后 */
+function draw(rng: Rng, list: readonly DailyTaskDef[], n: number): DailyTaskDef[] {
+  const left = [...list.keys()];
+  const picked: number[] = [];
+  while (picked.length < n && left.length > 0) picked.push(...left.splice(Math.floor(rng() * left.length), 1));
+  return picked.sort((a, b) => a - b).map(i => list[i]!);
+}
+
+/** 这一天的任务：老任务里抽几个、小游戏里抽几个，按日期固定，重开不会变 */
+export function tasksOfDay(date: string): DailyTaskDef[] {
+  const rng = dateRng(date);
+  return [...draw(rng, PARK.dailyTasks.classic, PARK.daily.classic), ...draw(rng, PARK.dailyTasks.park, PARK.daily.park)];
+}
+
 export function dailyTasks(state: SaveState, now: number): TaskStatus[] {
   const today = localDateKey(now);
   const d = today > state.daily.date ? emptyDaily(today) : state.daily;
-  return ECONOMY.dailyTasks.map(t => {
-    const progress = Math.min(d[t.counter], t.target);
+  const counts = today > state.park.day.date ? {} : state.park.day.counts;
+  return tasksOfDay(d.date).map(t => {
+    const { counter } = t;
+    const have = counter === 'opened' || counter === 'collected' || counter === 'brokeDown' ? d[counter] : counts[counter] ?? 0;
+    const progress = Math.min(have, t.target);
     return { ...t, progress, done: progress >= t.target, claimed: d.claimed.includes(t.id) };
   });
 }

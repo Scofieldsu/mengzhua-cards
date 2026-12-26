@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ITEMS, PETS } from '../src/content';
 import { herdBehavior, insideFloor, petBehavior, stillMoments, walkFrame } from '../src/pets/behavior';
+import { animalShape } from '../src/pets/animalShapes';
 import { BREEDS } from '../src/pets/breeds';
 import { iconMark, wearLayer, wearMark } from '../src/pets/outfits';
 import { BODY_PATH, POSE_IDS, POSES, poseAnchors } from '../src/pets/poses';
@@ -37,10 +38,34 @@ describe('品种参数', () => {
       for (const color of [look.base, look.belly, look.eye, look.innerEar, look.patternColor]) {
         expect(color).toMatch(/^#[0-9A-F]{6}$/);
       }
-      expect(['stripes', 'points', 'solid', 'patches', 'tabby', 'tuxedo']).toContain(look.pattern);
+      expect(['stripes', 'points', 'solid', 'patches', 'tabby', 'tuxedo', 'curls']).toContain(look.pattern);
     }
     expect(BREEDS.ragdoll.fluff).toBe(true);
     expect(BREEDS.orange.fluff).toBe(false);
+  });
+});
+
+describe('狗和其他动物的造型', () => {
+  it('每个品种都有造型，头和身体的轮廓都画得出来', () => {
+    for (const look of Object.values(BREEDS).filter(x => x.species)) {
+      const shape = animalShape(look);
+      for (const d of [shape.head, shape.body]) {
+        expect(d, look.id).toMatch(/^M.+Z$/);
+        expect(d, look.id).not.toContain('NaN');
+      }
+    }
+    expect(() => animalShape(BREEDS.orange)).toThrow('没有这个品种的造型');
+  });
+
+  it('没有两个品种长得一样：头、耳朵、花纹、尾巴的画法不全相同', () => {
+    const seen = new Map<string, string>();
+    for (const look of Object.values(BREEDS).filter(x => x.species)) {
+      const s = animalShape(look);
+      const key = JSON.stringify([s.head, s.body, s.behindHead, s.frontHead, s.marks, s.tail], (k, v: unknown) => (k.startsWith('__') ? undefined : v));
+      expect(seen.get(key), look.id).toBeUndefined();
+      seen.set(key, look.id);
+    }
+    expect(seen.size).toBe(17);
   });
 });
 
@@ -82,6 +107,11 @@ describe('房间行为', () => {
     expect(petBehavior(1, 0, 12_000, toys, 7)).toEqual(a[0]);
     expect(walkFrame(0)).toBe('walk-a');
     expect(walkFrame(400)).toBe('walk-b');
+  });
+
+  it('宠物比站位多也不报错，多出来的这一帧不出场', () => {
+    expect(herdBehavior(1, 27, 12_000, ['yarn'])).toHaveLength(8);
+    expect(stillMoments(27)).toHaveLength(8);
   });
 
   it('减少动态效果时大家坐在固定站位', () => {

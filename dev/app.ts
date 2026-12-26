@@ -1,17 +1,20 @@
+import { GAME_IDS } from '../src/config/park';
 import { cryptoRng, mulberry32 } from '../src/engine/rng';
 import { webHaptics, type HapticKind, type Haptics } from '../src/native/haptics';
+import { webSaveFiles } from '../src/native/saveFiles';
 import { localStorageKV, type KV } from '../src/save/storage';
 import { startApp, type AppHandle } from '../src/ui/boot';
 import type { Celebration, Route, Tab } from '../src/ui/store';
 import { browserProbe } from '../src/ui/webview';
+import { bots } from './bots';
 import { failingKV, FIXTURE_SAVES, fixtureKV, fixtureNow, type FixtureSave } from './fixtures';
 
 declare global {
   interface Window {
     /** 截图测试用：启动好的 App */
     __mzApp?: AppHandle;
-    /** 截图测试用：存储（?kv=memory 时能直接看 data）和震动记录 */
-    __mzDev?: { kv: KV & { data?: Record<string, string> }; haptics: HapticKind[] };
+    /** 截图测试用：存储（?kv=memory 时能直接看 data）、震动记录、小游戏的自动玩家 */
+    __mzDev?: { kv: KV & { data?: Record<string, string> }; haptics: HapticKind[]; bots: typeof bots };
   }
 }
 
@@ -19,7 +22,7 @@ declare global {
  * 开发版 App（npm run dev 后打开 /dev/app.html）：照片用 public/assets 里的正式图，还没有的款显示系列色占位。参数换存档和环境。
  * ?save=new|mid|corrupt|backup|future（默认 mid）  ?kv=memory|local|failing（默认 memory；local 是真的 localStorage，忽略 save）
  * ?now=fixed（时间固定在 2026-12-01 10:00）  ?seed=数字（固定随机数）  ?gl=0（开盒舞台用 2D）  ?webview=old（假装 WebView 太旧）
- * ?route=dex|wall|home|tasks|settings|style:<款式 id>|dress:<系列 id>|shop:wear|shop:toy|shop:snack|adopt:<系列 id>
+ * ?route=dex|wall|home|park|shards|game:<小游戏 id>|settings|style:<款式 id>|dress:<系列 id>|shop:wear|shop:toy|shop:snack|adopt:<系列 id>
  * ?celebrate=daily:<系列 id>|full:<系列 id>
  */
 const q = new URLSearchParams(location.search);
@@ -41,7 +44,7 @@ const haptics: Haptics = {
     device.impact(kind);
   },
 };
-window.__mzDev = { kv, haptics: log };
+window.__mzDev = { kv, haptics: log, bots };
 
 const probe = q.get('webview') === 'old' ? { supports: () => false, registerProperty: false, conicGradient: false } : browserProbe();
 
@@ -55,11 +58,17 @@ function parseRoute(value: string | null): Route | null {
     return { name: 'shop', tab: tab === 'toy' || tab === 'snack' ? tab : 'wear', seriesId: null, focus: null };
   }
   if (value.startsWith('adopt:')) return { name: 'adopt', seriesId: value.slice('adopt:'.length) };
-  return ['open', 'dex', 'wall', 'home', 'tasks'].includes(value) ? { name: value as Tab } : null;
+  if (value === 'shards') return { name: 'shards' };
+  if (value.startsWith('game:')) {
+    const game = GAME_IDS.find(id => id === value.slice('game:'.length));
+    return game ? { name: 'game', game } : null;
+  }
+  return ['open', 'dex', 'wall', 'home', 'park'].includes(value) ? { name: value as Tab } : null;
 }
 
 void startApp(document.getElementById('app')!, {
   kv,
+  files: webSaveFiles(),
   now,
   rng: seed === null ? cryptoRng() : mulberry32(Number(seed)),
   haptics,

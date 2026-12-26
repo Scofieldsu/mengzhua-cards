@@ -10,6 +10,8 @@ export const MAIN_KEY = 'mengzhua.save.main';
 export const BACKUP_KEY = 'mengzhua.save.backup';
 /** 恢复位：内容完整但当前无法采用的存档，在被覆盖前原样存入这里（只写一次） */
 export const RECOVERY_KEY = 'mengzhua.save.recovery';
+/** 恢复位里读不出来的存档，要给换下来的进度腾位置时挪到这里（只写一次） */
+export const UNREADABLE_KEY = 'mengzhua.save.unreadable';
 
 export function memoryKV(initial: Record<string, string> = {}): KV & { data: Record<string, string> } {
   const data: Record<string, string> = { ...initial };
@@ -123,4 +125,35 @@ export async function writeSave(kv: KV, state: SaveState): Promise<void> {
     }
   }
   await kv.set(MAIN_KEY, JSON.stringify(state));
+}
+
+/** 恢复位里的存档；没有或读不出来是 null */
+export async function readRecovery(kv: KV): Promise<SaveState | null> {
+  const raw = await safeGet(kv, RECOVERY_KEY);
+  if (raw === null || raw === READ_ERROR) return null;
+  const c = classify(raw);
+  return c.kind === 'ok' ? c.state : null;
+}
+
+/**
+ * 换成另一份存档（导入、找回）。换下来的主存档进恢复位，这里可以覆盖恢复位：是玩家自己要换的。
+ * 顺序是恢复位 → 备份 → 主存档，任何一步出错都 reject，主存档要么没动，要么已经换好。
+ */
+export async function adoptSave(kv: KV, state: SaveState): Promise<void> {
+  const current = await kv.get(MAIN_KEY);
+  if (current !== null && classify(current).kind !== 'garbage') {
+    const old = await kv.get(RECOVERY_KEY);
+    if (old !== null && classify(old).kind !== 'ok' && (await kv.get(UNREADABLE_KEY)) === null) await kv.set(UNREADABLE_KEY, old);
+    await kv.set(RECOVERY_KEY, current);
+  }
+  const next = JSON.stringify(state);
+  await kv.set(BACKUP_KEY, next);
+  await kv.set(MAIN_KEY, next);
+}
+
+/** 主存档和恢复位对调；恢复位没有能用的存档时返回 null，什么都不动 */
+export async function restoreRecovery(kv: KV): Promise<SaveState | null> {
+  const state = await readRecovery(kv);
+  if (state) await adoptSave(kv, state);
+  return state;
 }

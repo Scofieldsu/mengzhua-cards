@@ -3,6 +3,9 @@
   display: block;
   overflow: visible;
 }
+.mzp-icon {
+  overflow: visible;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .mzp-pet {

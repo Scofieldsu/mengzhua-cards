@@ -19,11 +19,11 @@ export const ANIMALS: readonly Animal[] = [
   { id: 'other', name: '其他宠物', status: 'live' },
 ];
 
-const QUOTES = ['今天遇见你啦', '跟我一起玩吧', '这个位置真舒服', '风里有新发现', '再靠近一点点', '好奇心停不下来', '休息一下就出发', '明天也要见面', '这片天地归我啦'];
 export const V2_SERIES: readonly Series[] = v2.map(row => defineSeries(
   { id: row.id, animalId: row.animalId, name: row.name, color: row.color, colorDark: row.colorDark,
-    tape: row.tape as [string, string], art: row.art as Series['art'], dir: row.dir },
-  row.names.map((name, i): StyleSpec => [i === 8 ? 'sp' : i + 1, name, QUOTES[i]!, i === 8 ? 'sp' : [2, 5, 7].includes(i) ? 'r' : 'n', [...name].slice(0, 3).join('')]),
+    tape: row.tape as [string, string], art: row.art as Series['art'], dir: row.dir,
+    ...('parkLevel' in row && row.parkLevel ? { parkLevel: row.parkLevel } : {}) },
+  row.styles.map(([name, quote, signName], i): StyleSpec => [i === 8 ? 'sp' : i + 1, name!, quote!, i === 8 ? 'sp' : [2, 5, 7].includes(i) ? 'r' : 'n', signName!]),
 ));
 
 /** 写实系列在前，Q 版系列排在后面（宠物设计文档 §3.1） */

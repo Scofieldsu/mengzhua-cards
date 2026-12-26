@@ -67,6 +67,9 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Unit tests
+        run: npm test
+
       - name: Build web and sync Capacitor
         run: |
           npm run build
@@ -109,6 +112,10 @@ jobs:
           cp "${GITHUB_WORKSPACE}/.github/ci/gradle-init.gradle" "${HOME}/.gradle/init.gradle"
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
+
+      # 签名证书、包名、版本号对不上就停在这里，不会发出装不到旧版上面的包
+      - name: Check APK identity and certificate
+        run: node scripts/android.ts check release
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

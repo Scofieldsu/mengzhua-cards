@@ -3,16 +3,18 @@ import type { PoseId } from './poses';
 /** 地板区域，单位是房间宽高的百分比（宠物设计文档 §7.5） */
 export const FLOOR = { x0: 12, x1: 88, y0: 58, y1: 86 };
 
+/** 前 6 个左中右各两排，一间房 6 只时不会互相挡住；后 2 个插在空当里，超过 6 只才用 */
 export const SPOTS = [
-  { id: 's0', x: 18, y: 60 },
-  { id: 's1', x: 34, y: 66 },
-  { id: 's2', x: 50, y: 70 },
-  { id: 's3', x: 66, y: 64 },
-  { id: 's4', x: 22, y: 78 },
-  { id: 's5', x: 42, y: 84 },
-  { id: 's6', x: 62, y: 80 },
-  { id: 's7', x: 80, y: 74 },
+  { id: 's0', x: 20, y: 67 },
+  { id: 's1', x: 50, y: 85 },
+  { id: 's2', x: 80, y: 66 },
+  { id: 's3', x: 19, y: 86 },
+  { id: 's4', x: 81, y: 84 },
+  { id: 's5', x: 50, y: 65 },
+  { id: 's6', x: 35, y: 76 },
+  { id: 's7', x: 65, y: 75 },
 ] as const;
+const ROOMY = 6;
 
 /** 摆在房间里的玩具。激光笔不占位置 */
 export const TOY_ANCHORS: Record<string, { x: number; y: number }> = {
@@ -59,8 +61,8 @@ function segmentAt(seed: number, timeMs: number): { index: number; into: number 
   return { index: 0, into: 0 };
 }
 
-function shuffleSpots(seed: number, seg: number): number[] {
-  const order = SPOTS.map((_, i) => i);
+function shuffleSpots(seed: number, seg: number, petCount: number): number[] {
+  const order = Array.from({ length: Math.max(ROOMY, petCount) }, (_, i) => i);
   let s = (seed + seg * 131) >>> 0;
   for (let i = order.length - 1; i > 0; i--) {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -83,13 +85,13 @@ export function insideFloor(x: number, y: number): boolean {
 
 /**
  * 这一帧所有宠物的动作和位置。同一段时间内站位不重复。
- * 每段 4–12 秒。petCount 不能超过站位数量（家里最多 7 只，站位 8 个）。
+ * 每段 4–12 秒。宠物比站位多时只排前 8 只：首页按房间分批传进来，正常不会超过。
  */
 export function herdBehavior(seed: number, petCount: number, timeMs: number, toyIds: readonly string[]): PetMoment[] {
+  petCount = Math.min(petCount, SPOTS.length);
   if (petCount <= 0) return [];
-  if (petCount > SPOTS.length) throw new Error('宠物比站位多');
   const seg = segmentAt(seed, timeMs);
-  const order = shuffleSpots(seed, seg.index);
+  const order = shuffleSpots(seed, seg.index, petCount);
   const toys = FLOOR_TOYS.filter(id => toyIds.includes(id));
   const playIndex = toys.length > 0 ? seg.index % petCount : -1;
   const moments: PetMoment[] = [];

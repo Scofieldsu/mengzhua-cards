@@ -1,10 +1,12 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import type { Haptics } from '../native/haptics';
+import type { SaveCare } from './saveCare';
 import type { Snapshot, Store } from './store';
 
 export interface AppServices {
   store: Store;
+  care: SaveCare;
   haptics: Haptics;
   /** 开盒舞台和展示墙不试 WebGL（开发页 ?gl=0） */
   forceFallback: boolean;

@@ -29,8 +29,29 @@ export class SaveQueue {
   }
 
   /** 等排着的写入全部结束 */
-  idle(): Promise<void> {
-    return this.running ?? Promise.resolve();
+  async idle(): Promise<void> {
+    while (this.running) await this.running;
+  }
+
+  /**
+   * 独占存储做一件事（导入存档）：先等前面的写完；期间排进来的是换掉之前的旧存档，成功后直接丢掉，不去盖新的。
+   * task 失败时那些旧存档照常写，错误交给调用方
+   */
+  async exclusive<T>(task: () => Promise<T>): Promise<T> {
+    // 不用 idle()：它返回到这里还隔着一次让出，中间可能又有写入开始
+    while (this.running) await this.running;
+    let release = () => {};
+    this.running = new Promise<void>(resolve => { release = resolve; });
+    try {
+      const result = await task();
+      const stale = this.pending;
+      this.pending = null;
+      for (const resolve of stale?.waiters ?? []) resolve(true);
+      return result;
+    } finally {
+      this.running = this.pending ? this.drain() : null;
+      release();
+    }
   }
 
   private async drain(): Promise<void> {

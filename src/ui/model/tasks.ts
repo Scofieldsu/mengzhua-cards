@@ -1,4 +1,5 @@
 import { ECONOMY, type CheckinReward } from '../../config/economy';
+import type { GameId } from '../../config/park';
 import { ALL_BONUS_ID, canCheckin, dailyTasks, nextCheckinIndex } from '../../engine/daily';
 import type { SaveState } from '../../engine/state';
 import { localDateKey } from '../../engine/time';
@@ -9,7 +10,7 @@ export function allBonusClaimed(state: SaveState, now: number): boolean {
   return state.daily.date === localDateKey(now) && state.daily.claimed.includes(ALL_BONUS_ID);
 }
 
-/** 任务入口要不要亮红点：今天还没签到，或者有做完没领的任务、全勤奖励 */
+/** 签到和每日任务有没有能领的：今天还没签到，或者有做完没领的任务、全勤奖励 */
 export function taskAttention(state: SaveState, now: number): boolean {
   if (canCheckin(state, now)) return true;
   const tasks = dailyTasks(state, now);
@@ -50,10 +51,16 @@ export function checkinButton(state: SaveState, now: number): { label: string; e
 }
 
 /** 每日任务没做完时「去完成」去哪一页 */
-export const TASK_GOTO: Record<string, { tab: 'open' | 'wall' | 'dex'; label: string }> = {
-  open3: { tab: 'open', label: '去开盒' },
-  collect1: { tab: 'wall', label: '去收取' },
-  breakdown1: { tab: 'dex', label: '去分解' },
+export const TASK_GOTO: Record<string, { route: { name: 'open' | 'wall' | 'dex' } | { name: 'game'; game: GameId }; label: string }> = {
+  open3: { route: { name: 'open' }, label: '去开盒' },
+  collect1: { route: { name: 'wall' }, label: '去收取' },
+  breakdown1: { route: { name: 'dex' }, label: '去分解' },
+  merge1: { route: { name: 'game', game: 'merge' }, label: '去玩' },
+  match1: { route: { name: 'game', game: 'match3' }, label: '去玩' },
+  catch1: { route: { name: 'game', game: 'catch' }, label: '去玩' },
+  memory1: { route: { name: 'game', game: 'memory' }, label: '去玩' },
+  duel1: { route: { name: 'game', game: 'duel' }, label: '去玩' },
+  defense1: { route: { name: 'game', game: 'defense' }, label: '去玩' },
 };
 
 export interface TaskRow {
@@ -66,7 +73,7 @@ export interface TaskRow {
   claimed: boolean;
 }
 
-/** 三个每日任务，最后一行是「三项都完成」的全勤奖励 */
+/** 今天的 5 个任务，最后一行是全部完成的全勤奖励 */
 export function taskRows(state: SaveState, now: number): TaskRow[] {
   const tasks = dailyTasks(state, now);
   const doneCount = tasks.filter(t => t.done).length;
@@ -74,7 +81,7 @@ export function taskRows(state: SaveState, now: number): TaskRow[] {
     ...tasks.map(t => ({ id: t.id, label: t.label, progress: t.progress, target: t.target, reward: t.reward, done: t.done, claimed: t.claimed })),
     {
       id: ALL_BONUS_ID,
-      label: '三项都完成',
+      label: '全部完成',
       progress: doneCount,
       target: tasks.length,
       reward: ECONOMY.dailyAllBonus,

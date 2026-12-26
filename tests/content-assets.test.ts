@@ -45,7 +45,7 @@ describe('内容图完整性', () => {
     expect(new Set(pending).size).toBe(pending.length);
     const pendingSet = new Set(pending);
     const items = expected();
-    expect(items).toHaveLength(210);
+    expect(items).toHaveLength(270);
     const expectedPaths = new Set(items.map(i => i.path));
     for (const p of pending) expect(expectedPaths.has(p), p).toBe(true);
     for (const item of items) {

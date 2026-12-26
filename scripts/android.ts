@@ -7,25 +7,30 @@
  *   node scripts/android.ts check debug
  *   node scripts/android.ts check release
  *
- * release 的密钥库默认在 %USERPROFILE%\.mengzhua\。
- * 排练或换目录时设 MZ_KEYSTORE_DIR，脚本就不会去碰那个目录。
- * 密钥和密码只写在那个目录里，不要提交。
+ * debug 是「萌爪测试版」，包名带 .debug，和正式版各装各的，存档也各存各的。
+ * release 打完会自动核对签名证书、包名和版本号，不对就删掉 APK 并报错：那样的包装不到旧版上面。
+ *
+ * release 的密钥库默认在 %USERPROFILE%\.mengzhua\，换目录时设 MZ_KEYSTORE_DIR。
+ * 密钥丢了就没法给手机上的旧版升级，所以找不到时报错，不会悄悄生成新的。密钥和密码不要提交。
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
 import {
   assertApk,
+  assertReleaseCert,
+  expectedIdentity,
   findJdk21,
   findSdk,
   gradleUserHome,
   localPropertiesText,
   parseAaptList,
   parseBadging,
+  parseCertSha256,
   seedGradleWrapper,
+  type ApkKind,
 } from './lib/android-tool.ts';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -80,49 +85,23 @@ function keystoreDir(): string {
     : join(homedir(), '.mengzhua');
 }
 
-function ensureKeystore(jdk: string, env: NodeJS.ProcessEnv): void {
+function requireKeystore(): void {
   const dir = keystoreDir();
-  mkdirSync(dir, { recursive: true });
-  const jks = join(dir, 'mengzhua.jks');
-  const props = join(dir, 'signing.properties');
-  if (existsSync(jks) && !existsSync(props)) {
-    fail(`密钥库已在 ${jks}，但旁边没有 signing.properties。请把密码写回去，或改用空的 MZ_KEYSTORE_DIR。`);
-  }
-  if (!existsSync(jks)) {
-    const password = randomBytes(18).toString('base64url');
-    const result = spawnSync(join(jdk, 'bin', 'keytool.exe'), [
-      '-genkeypair', '-v',
-      '-keystore', jks,
-      '-alias', 'mengzhua',
-      '-keyalg', 'RSA',
-      '-keysize', '2048',
-      '-validity', '10000',
-      '-storepass', password,
-      '-keypass', password,
-      '-dname', 'CN=Mengzhua, OU=Mengzhua, O=Mengzhua, C=CN',
-    ], { cwd: dir, env, stdio: 'inherit' });
-    if (result.status !== 0) fail(`keytool 失败（退出码 ${result.status ?? '无'}）。密码没有写进日志。`);
-    const body = [
-      `storeFile=${jks.replace(/\\/g, '/')}`,
-      `storePassword=${password}`,
-      'keyAlias=mengzhua',
-      `keyPassword=${password}`,
-      '',
-    ].join('\n');
-    writeFileSync(props, body);
-    console.log(`已生成密钥库 ${jks}`);
-    console.log('密码写在旁边的 signing.properties。请把整个目录备份到仓库以外的地方，丢了就没法给旧包升级。');
-  }
+  const missing = ['mengzhua.jks', 'signing.properties'].filter(name => !existsSync(join(dir, name)));
+  if (missing.length === 0) return;
+  fail(`${dir} 里没有 ${missing.join(' 和 ')}。请把备份的整个 .mengzhua 目录拷回来再打包；换一把新密钥打出来的包，手机上的旧版装不上去，只能卸载重来。`);
 }
 
-function apkFile(kind: 'debug' | 'release'): string {
+function apkFile(kind: ApkKind): string {
   return join(androidDir, 'app', 'build', 'outputs', 'apk', kind, `app-${kind}.apk`);
 }
 
-function check(kind: 'debug' | 'release', sdk: string): void {
+/** 返回发现的问题；空数组就是可以发 */
+function check(kind: ApkKind, sdk: string, jdk: string): string[] {
   const apk = apkFile(kind);
   if (!existsSync(apk)) fail(`没有 ${apk}。先跑 npm run android:${kind}。`);
-  const aapt = join(sdk, 'build-tools', '37.0.0', 'aapt.exe');
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const aapt = join(sdk, 'build-tools', '37.0.0', `aapt${exe}`);
   if (!existsSync(aapt)) fail(`找不到 ${aapt}。需要 build-tools 37.0.0。`);
   const badging = spawnSync(aapt, ['dump', 'badging', apk], { encoding: 'utf8' });
   if (badging.status !== 0) fail(badging.stderr || 'aapt dump badging 失败');
@@ -137,10 +116,19 @@ function check(kind: 'debug' | 'release', sdk: string): void {
     || manifest.includes('android:screenOrientation="portrait"');
   const info = parseBadging(badging.stdout ?? '');
   const entries = parseAaptList(list.stdout ?? '');
-  const problems = assertApk(info, portrait ? 'android:screenOrientation="portrait"' : manifest, resources.stdout ?? '', statSync(apk).size, entries);
-  if (problems.length) fail(problems.join('\n'));
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
+  const problems = assertApk(expectedIdentity(kind, version), info, portrait ? 'android:screenOrientation="portrait"' : manifest, resources.stdout ?? '', statSync(apk).size, entries);
+  if (kind === 'release') {
+    // 直接跑 jar：apksigner 在 Windows 上是 .bat，Node 不经 shell 开不了
+    const signer = spawnSync(join(jdk, 'bin', `java${exe}`), ['-jar', join(sdk, 'build-tools', '37.0.0', 'lib', 'apksigner.jar'), 'verify', '--print-certs', apk], { encoding: 'utf8' });
+    if (signer.error) fail(`没法运行 apksigner：${signer.error.message}`);
+    problems.push(...assertReleaseCert(signer.status === 0 ? parseCertSha256(signer.stdout ?? '') : []));
+  }
+  if (problems.length) return problems;
   const mb = (statSync(apk).size / 1024 / 1024).toFixed(1);
-  console.log(`${kind} APK ${mb} MB，包名 ${info.packageName}，minSdk ${info.minSdk}，targetSdk ${info.targetSdk}，无 INTERNET，竖屏`);
+  console.log(`${kind} APK ${mb} MB，包名 ${info.packageName}，minSdk ${info.minSdk}，targetSdk ${info.targetSdk}，无 INTERNET，竖屏${kind === 'release' ? '，签名证书正确' : ''}`);
+  console.log(`版本 ${info.versionName}（${info.versionCode}）`);
+  return [];
 }
 
 function main(): void {
@@ -159,17 +147,23 @@ function main(): void {
   }
   if (cmd === 'release') {
     ensureGradleDist();
+    requireKeystore();
     sync(env);
-    ensureKeystore(jdk, env);
     env.MZ_KEYSTORE_DIR = keystoreDir();
     run('gradlew.bat', ['assembleRelease'], androidDir, env);
+    const problems = check('release', sdk, jdk);
+    if (problems.length) {
+      rmSync(apkFile('release'), { force: true });
+      fail(`${problems.join('\n')}\n已删掉这个 APK。`);
+    }
     console.log(apkFile('release'));
     return;
   }
   if (cmd === 'check') {
     const kind = process.argv[3];
     if (kind !== 'debug' && kind !== 'release') fail('用法：node scripts/android.ts check debug|release');
-    check(kind, sdk);
+    const problems = check(kind, sdk, jdk);
+    if (problems.length) fail(problems.join('\n'));
     return;
   }
   fail('用法：node scripts/android.ts sync|debug|release|check');

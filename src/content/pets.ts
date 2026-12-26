@@ -1,7 +1,8 @@
 /** 每个系列一只宠物。id 用所属系列的 id（宠物设计文档 §4.1） */
 export type BreedId = 'orange' | 'ragdoll' | 'british' | 'siamese' | 'calico' | 'lihua' | 'tuxedo'
   | 'maine' | 'abyssinian' | 'devon' | 'shiba' | 'corgi' | 'golden' | 'husky'
-  | 'samoyed' | 'bichon' | 'border' | 'red-panda' | 'penguin' | 'rabbit' | 'hamster';
+  | 'samoyed' | 'bichon' | 'border' | 'red-panda' | 'penguin' | 'rabbit' | 'hamster'
+  | 'panda' | 'otter' | 'duck' | 'capybara' | 'hedgehog' | 'seal';
 
 export interface PetDef {
   seriesId: string;
@@ -33,6 +34,12 @@ export const PETS: readonly PetDef[] = [
   { seriesId: 'other-penguin', breed: 'penguin', defaultName: '冰冰', exclusiveItem: 'ice-crown' },
   { seriesId: 'other-rabbit', breed: 'rabbit', defaultName: '跳跳', exclusiveItem: 'carrot-hat' },
   { seriesId: 'other-hamster', breed: 'hamster', defaultName: '瓜子', exclusiveItem: 'seed-hat' },
+  { seriesId: 'other-panda', breed: 'panda', defaultName: '滚滚', exclusiveItem: 'kungfu-band' },
+  { seriesId: 'other-otter', breed: 'otter', defaultName: '贝贝', exclusiveItem: 'captain-hat' },
+  { seriesId: 'other-duck', breed: 'duck', defaultName: '嘎嘎', exclusiveItem: 'swan-crown' },
+  { seriesId: 'other-capybara', breed: 'capybara', defaultName: '豚豚', exclusiveItem: 'yuzu-hat' },
+  { seriesId: 'other-hedgehog', breed: 'hedgehog', defaultName: '栗子', exclusiveItem: 'mayor-hat' },
+  { seriesId: 'other-seal', breed: 'seal', defaultName: '邮邮', exclusiveItem: 'post-cap' },
 ];
 
 const bySeries = new Map(PETS.map(p => [p.seriesId, p]));

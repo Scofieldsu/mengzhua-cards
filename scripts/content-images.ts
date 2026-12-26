@@ -4,10 +4,12 @@
  *
  *   node scripts/content-images.ts build
  *   node scripts/content-images.ts import --file <图片> --series <系列 id> --slot <01–08|sp|fur>
+ *   node scripts/content-images.ts import-list --list <清单.json>
  *
  * build 把已有源图全部重做成 WebP。
  * import 把任意 PNG / JPEG / WebP 收成 JPEG（质量 0.92，长边不超过 1536）写进源图目录，再导出这一张，
  * 并从 content-src/pending.json 里去掉对应路径。
+ * import-list 一次收很多张，清单是 { "<系列 id>": { "<槽位>": "<图片>" } }；先全部检查一遍，有错就一张都不写。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -77,35 +79,35 @@ async function buildAll() {
   console.log(`✓ ${jobs.length} 张 WebP`);
 }
 
-async function importOne() {
-  const file = arg('--file');
-  const seriesId = arg('--series');
-  const slot = arg('--slot');
-  if (!file || !seriesId || !slot) {
-    throw new Error('用法：node scripts/content-images.ts import --file <图片> --series <系列 id> --slot <01–08|sp|fur>');
-  }
+interface Job {
+  abs: string;
+  series: SeriesRow;
+  slot: string;
+}
+
+function checkJob(table: Map<string, SeriesRow>, file: string, seriesId: string, slot: string): Job {
   if (!isSlot(slot)) throw new Error(`槽位不对：${slot}（要用 01–08、sp 或 fur）`);
   const abs = resolve(file);
   if (!existsSync(abs)) throw new Error(`找不到文件：${abs}`);
-  const series = readSeries(root).get(seriesId);
+  const series = table.get(seriesId);
   if (!series) throw new Error(`没有这个系列：${seriesId}`);
   if (!series.slots.includes(slot)) throw new Error(`${seriesId} 没有槽位 ${slot}`);
-  const mime = mimeOf(abs);
-  const bytes = readFileSync(abs);
-  await withChrome(async page => {
-    const url = dataUrl(bytes, mime);
-    const size = await decodeSize(page, url);
-    const fitted = sourceSize(size.width, size.height, SOURCE_MAX_SIDE);
-    const jpeg = await rasterize(page, url, {
-      sx: 0, sy: 0, sw: size.width, sh: size.height,
-      dstW: fitted.width, dstH: fitted.height, mime: 'image/jpeg', quality: SOURCE_JPEG_QUALITY,
-    });
-    const src = join(root, sourceDir(series), `${slot}.jpg`);
-    mkdirSync(dirname(src), { recursive: true });
-    writeFileSync(src, jpeg);
-    const out = await exportWebp(page, series, slot, jpeg);
-    console.log(`${abs} → ${src.slice(root.length + 1)}（${fitted.width}×${fitted.height} JPEG）→ ${out.slice(root.length + 1)}`);
+  return { abs, series, slot };
+}
+
+async function importJob(page: Page, { abs, series, slot }: Job): Promise<void> {
+  const url = dataUrl(readFileSync(abs), mimeOf(abs));
+  const size = await decodeSize(page, url);
+  const fitted = sourceSize(size.width, size.height, SOURCE_MAX_SIDE);
+  const jpeg = await rasterize(page, url, {
+    sx: 0, sy: 0, sw: size.width, sh: size.height,
+    dstW: fitted.width, dstH: fitted.height, mime: 'image/jpeg', quality: SOURCE_JPEG_QUALITY,
   });
+  const src = join(root, sourceDir(series), `${slot}.jpg`);
+  mkdirSync(dirname(src), { recursive: true });
+  writeFileSync(src, jpeg);
+  const out = await exportWebp(page, series, slot, jpeg);
+  console.log(`${abs} → ${src.slice(root.length + 1)}（${fitted.width}×${fitted.height} JPEG）→ ${out.slice(root.length + 1)}`);
   const path = contentPath(series, slot);
   const pending = readPending();
   if (pending && pending.includes(path)) {
@@ -114,10 +116,34 @@ async function importOne() {
   }
 }
 
+async function importOne() {
+  const file = arg('--file');
+  const seriesId = arg('--series');
+  const slot = arg('--slot');
+  if (!file || !seriesId || !slot) {
+    throw new Error('用法：node scripts/content-images.ts import --file <图片> --series <系列 id> --slot <01–08|sp|fur>');
+  }
+  const job = checkJob(readSeries(root), file, seriesId, slot);
+  await withChrome(page => importJob(page, job));
+}
+
+async function importList() {
+  const file = arg('--list');
+  if (!file) throw new Error('用法：node scripts/content-images.ts import-list --list <清单.json>');
+  const list = JSON.parse(readFileSync(resolve(file), 'utf8')) as Record<string, Record<string, string>>;
+  const table = readSeries(root);
+  const jobs = Object.entries(list).flatMap(([id, slots]) => Object.entries(slots).map(([slot, f]) => checkJob(table, f, id, slot)));
+  await withChrome(async page => {
+    for (const job of jobs) await importJob(page, job);
+  });
+  console.log(`✓ 导入 ${jobs.length} 张`);
+}
+
 const cmd = process.argv[2];
 try {
   if (cmd === 'build') await buildAll();
   else if (cmd === 'import') await importOne();
+  else if (cmd === 'import-list') await importList();
   else {
     console.error('用法：node scripts/content-images.ts build | import --file <图片> --series <id> --slot <槽位>');
     process.exit(1);

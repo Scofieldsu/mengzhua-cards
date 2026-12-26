@@ -3,13 +3,13 @@ import { PHONE, cardsReady, openApp, savedGame, watchErrors } from './app-helper
 
 test.use({ viewport: PHONE });
 
-test('新玩家：直接进开盒页，没有对话框；底部 5 个入口，任务有红点', async ({ page }) => {
+test('新玩家：直接进开盒页，没有对话框；底部 5 个入口，乐园有红点', async ({ page }) => {
   const errors = watchErrors(page);
   await openApp(page, 'save=new');
   await expect(page.locator('[data-screen="open"]')).toBeVisible();
   await expect(page.getByTestId('dialog')).toHaveCount(0);
-  await expect(page.locator('.mz-nav button')).toHaveText(['开盒', '图鉴', '展示墙', '家', '任务']);
-  await expect(page.locator('.mz-nav [data-tab="tasks"] .mz-dot')).toHaveCount(1);
+  await expect(page.locator('.mz-nav button')).toHaveText(['开盒', '图鉴', '展示墙', '家', '乐园']);
+  await expect(page.locator('.mz-nav [data-tab="park"] .mz-dot')).toHaveCount(1);
   await expect(page.getByTestId('coins').first()).toHaveText('600');
   // 新玩家启动时就写一次，让新局成为主存档
   expect((await savedGame(page))!.coins).toBe(600);
@@ -35,7 +35,7 @@ test('新玩家启动时存档写不进去：提示「保存失败」', async ({
 test('导航：点哪个入口就到哪页，当前入口高亮', async ({ page }) => {
   const errors = watchErrors(page);
   await openApp(page, 'save=mid');
-  for (const tab of ['dex', 'wall', 'home', 'tasks', 'open']) {
+  for (const tab of ['dex', 'wall', 'home', 'park', 'open']) {
     await page.locator(`.mz-nav [data-tab="${tab}"]`).click();
     await expect(page.locator(`[data-screen="${tab}"]`)).toBeVisible();
     await expect(page.locator('.mz-nav [aria-current="page"]')).toHaveAttribute('data-tab', tab);
@@ -61,6 +61,35 @@ test('设置：顶栏齿轮进入，开关写进存档，返回打开它的那�
   expect((await savedGame(page))!.settings).toEqual({ haptics: false, skipAnimation: true });
   await page.getByRole('button', { name: '返回' }).click();
   await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('存档：导出成文件，新开的一局能导入它，还能换回原来的进度', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openApp(page, 'save=mid&route=settings');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出存档' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('萌爪卡盒存档-20261201-1000.json');
+  const file = await download.path();
+
+  await openApp(page, 'save=new&route=settings');
+  await expect(page.getByRole('button', { name: '之前的进度' })).toHaveCount(0);
+  const choosing = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '导入存档' }).click();
+  await (await choosing).setFiles(file);
+  const dialog = page.getByTestId('dialog');
+  await expect(dialog.getByRole('heading')).toHaveText('换成这份存档？');
+  await expect(dialog).toContainText('16 张卡、12860 爪爪币');
+  await dialog.getByRole('button', { name: '换成这份' }).click();
+  await expect(page.locator('.mz-toast')).toHaveText('存档已导入');
+  await expect(page.getByTestId('coins').first()).toHaveText('12,860');
+  expect((await savedGame(page))!.cards).toHaveLength(16);
+
+  await page.getByRole('button', { name: '之前的进度' }).click();
+  await dialog.getByRole('button', { name: '换回' }).click();
+  await expect(page.getByTestId('coins').first()).toHaveText('600');
+  expect((await savedGame(page))!.coins).toBe(600);
   expect(errors).toEqual([]);
 });
 

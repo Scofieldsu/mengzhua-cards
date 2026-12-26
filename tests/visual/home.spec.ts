@@ -23,6 +23,20 @@ test('三只宠物和玩具', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('宠物多了分房间，不会挤在一起，也不会打不开', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openApp(page, 'save=crowd&route=home');
+  await expect(page.locator('[data-screen="home"]')).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator('[data-pet]')).toHaveCount(6);
+  await expect(page.locator('[data-pet="dog-husky"]')).toBeVisible();
+  await expect(page).toHaveScreenshot('app-home-crowd.png');
+  await page.getByTestId('room-switch').click();
+  await expect(page.getByTestId('room-switch')).toContainText('房间 1/3');
+  await expect(page.locator('[data-pet="cat-orange"]')).toBeVisible();
+  await expect(page.locator('[data-pet]')).toHaveCount(6);
+  expect(errors).toEqual([]);
+});
+
 test('点宠物打开面板', async ({ page }) => {
   const errors = watchErrors(page);
   await openApp(page, 'save=pets&route=home');

@@ -6,6 +6,7 @@ import { PetView } from '../../pets/PetView';
 import type { PoseId } from '../../pets/poses';
 import { useServices, useSnapshot } from '../hooks';
 import { fmt, TIER_NAME } from '../model/format';
+import { levelUpLines } from '../model/park';
 import { giftLabel } from '../model/pets';
 import type { Celebration } from '../store';
 import { Paw } from './icons';
@@ -112,6 +113,22 @@ function LevelModal({ c, onClose }: { c: Extract<Celebration, { kind: 'level' }>
   );
 }
 
+/** 乐园升级：给的东西，和这一级解锁的系列 */
+function ParkModal({ c, onClose }: { c: Extract<Celebration, { kind: 'park' }>; onClose(): void }) {
+  const { store } = useServices();
+  const series = c.up.unlocked[0];
+  const pet = series ? getPet(series) : undefined;
+  return (
+    <CelebrationModal
+      art={<PetView breed={pet?.breed ?? 'orange'} pose="special" />}
+      title={`乐园升到 ${c.up.level} 级！`}
+      rewards={levelUpLines(c.up)}
+      secondary={series ? { label: '去看看', onClick: () => { onClose(); store.selectSeries(series); store.go({ name: 'open' }); } } : undefined}
+      onClose={onClose}
+    />
+  );
+}
+
 /** 庆祝排队，一次一个；开盒动画和结果页（immersive）期间、有对话框时先不弹 */
 export function CelebrationHost() {
   const { store } = useServices();
@@ -120,5 +137,6 @@ export function CelebrationHost() {
   if (!first || immersive || dialogs.length > 0) return null;
   const close = () => store.dismissCelebration(first.id);
   if (first.kind === 'level') return <LevelModal key={first.id} c={first} onClose={close} />;
+  if (first.kind === 'park') return <ParkModal key={first.id} c={first} onClose={close} />;
   return <SetCompleteModal key={first.id} c={first} onClose={close} />;
 }

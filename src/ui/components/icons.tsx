@@ -29,10 +29,12 @@ export function TabIcon({ tab }: { tab: Tab }) {
         </>
       )}
       {tab === 'home' && <path d="M3.5 11 L12 4 L20.5 11 M6 9.5 V20 H18 V9.5 M10 20 V15 A2 2 0 0 1 14 15 V20" {...line} />}
-      {tab === 'tasks' && (
+      {tab === 'park' && (
         <>
-          <rect x="5" y="4" width="14" height="17" rx="2" {...line} />
-          <path d="M8.5 10 L10.5 12 L15 8 M8.5 16 H15.5" {...line} />
+          <rect x="2.5" y="7" width="19" height="11.5" rx="5.5" {...line} />
+          <path d="M8 10.5 V15 M5.8 12.75 H10.2" {...line} />
+          <circle cx="15" cy="14.2" r="0.9" {...line} />
+          <circle cx="17.8" cy="11.4" r="0.9" {...line} />
         </>
       )}
     </svg>

@@ -1,5 +1,6 @@
 import { CelebrationHost } from './components/Celebration';
 import { DialogHost } from './components/DialogHost';
+import { GameScreen } from './games/GameScreen';
 import { NavBar } from './components/NavBar';
 import { Toasts } from './components/Toasts';
 import { PerfHud } from './perf';
@@ -10,9 +11,10 @@ import { DressScreen } from './screens/DressScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ShopScreen } from './screens/ShopScreen';
 import { OpenScreen } from './screens/open/OpenScreen';
+import { ParkScreen } from './screens/ParkScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { ShardScreen } from './screens/ShardScreen';
 import { StyleScreen } from './screens/StyleScreen';
-import { TasksScreen } from './screens/TasksScreen';
 import { WallScreen } from './screens/WallScreen';
 import type { Route } from './store';
 import './ui.css';
@@ -34,8 +36,12 @@ function Screen({ route }: { route: Exclude<Route, { name: 'open' }> }) {
       return <ShopScreen route={route} />;
     case 'adopt':
       return <AdoptScreen seriesId={route.seriesId} />;
-    case 'tasks':
-      return <TasksScreen />;
+    case 'park':
+      return <ParkScreen />;
+    case 'game':
+      return <GameScreen key={route.game} game={route.game} />;
+    case 'shards':
+      return <ShardScreen />;
     case 'settings':
       return <SettingsScreen back={route.back} />;
   }

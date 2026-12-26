@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureNow, midGame } from '../dev/fixtures';
 import { localDateKey } from '../src/engine/time';
-import { checkinButton, checkinDays, rewardText, taskRows } from '../src/ui/model/tasks';
+import { PARK } from '../src/config/park';
+import { TASK_GOTO, checkinButton, checkinDays, rewardText, taskRows } from '../src/ui/model/tasks';
 import { freshState } from './helpers';
 
 const NOW = fixtureNow();
@@ -35,15 +36,23 @@ describe('任务页', () => {
     expect(checkinButton(day7, nextDay)).toEqual({ label: '签到领 +100 爪爪币', enabled: true });
   });
 
-  it('每日任务三行加全勤一行；跨天后进度清零', () => {
+  it('每日任务五行加全勤一行；跨天后换一批、进度清零', () => {
     expect(taskRows(MID, NOW).map(t => [t.id, t.progress, t.target, t.done, t.claimed])).toEqual([
-      ['open3', 2, 3, false, false],
       ['collect1', 1, 1, true, true],
       ['breakdown1', 0, 1, false, false],
-      ['all', 1, 3, false, false],
+      ['win2', 0, 2, false, false],
+      ['stars5', 0, 5, false, false],
+      ['defense1', 0, 1, false, false],
+      ['all', 1, 5, false, false],
     ]);
     const tomorrow = NOW + 24 * 3600_000;
-    expect(taskRows(MID, tomorrow).map(t => [t.progress, t.claimed])).toEqual([[0, false], [0, false], [0, false], [0, false]]);
-    expect(taskRows(freshState(), NOW).at(-1)).toMatchObject({ label: '三项都完成', reward: 150 });
+    expect(taskRows(MID, tomorrow).map(t => t.id)).toEqual(['collect1', 'breakdown1', 'catch1', 'memory1', 'defense1', 'all']);
+    expect(taskRows(MID, tomorrow).every(t => t.progress === 0 && !t.claimed)).toBe(true);
+    expect(taskRows(freshState(), NOW).at(-1)).toMatchObject({ label: '全部完成', reward: 150 });
+  });
+
+  it('每个小游戏任务都能直接去玩；其余的说清楚去哪', () => {
+    for (const t of PARK.dailyTasks.park) if (t.counter.startsWith('play:')) expect(TASK_GOTO[t.id]?.route).toEqual({ name: 'game', game: t.counter.slice(5) });
+    for (const t of PARK.dailyTasks.classic) expect(TASK_GOTO[t.id]?.label).toMatch(/^去/);
   });
 });

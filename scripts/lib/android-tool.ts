@@ -7,6 +7,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
+export type ApkKind = 'debug' | 'release';
+
+/** 正式版签名证书的 SHA-256。手机只认同一张证书的覆盖安装，换了证书就得先卸载、存档全丢 */
+export const RELEASE_CERT_SHA256 = '3883faf3d3b120f24c2b21a629f94903ad9f46c81f2c2b782b77abe173a071a2';
+
 export const APK_LIMIT_BYTES = 60 * 1024 * 1024;
 /** res/ 下单个文件的上限：启动图只用 splash.xml 加小图标，整屏位图会超过它 */
 export const RES_ENTRY_LIMIT_BYTES = 256 * 1024;
@@ -21,6 +26,41 @@ export interface Badging {
   targetSdk: string;
   permissions: string[];
   label: string;
+}
+
+export interface ApkIdentity {
+  packageName: string;
+  label: string;
+  versionName: string;
+  versionCode: string;
+}
+
+/** 0.2.1 → 201；和 android/app/build.gradle 里的算法一样 */
+export function versionCodeOf(version: string): number {
+  const m = /^(\d+)\.(\d{1,2})\.(\d{1,2})$/.exec(version);
+  if (!m) throw new Error(`版本号要写成 主.次.修订，次和修订不超过 99：${version}`);
+  return Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]);
+}
+
+/** 这个包应该是谁：正式版和测试版是两个应用，版本号都取自 package.json */
+export function expectedIdentity(kind: ApkKind, version: string): ApkIdentity {
+  return {
+    packageName: kind === 'debug' ? 'com.mengzhua.kahe.debug' : 'com.mengzhua.kahe',
+    label: kind === 'debug' ? '萌爪测试版' : '萌爪卡盒',
+    versionName: version,
+    versionCode: String(versionCodeOf(version)),
+  };
+}
+
+/** apksigner verify --print-certs 里每个签名者的证书 SHA-256 */
+export function parseCertSha256(text: string): string[] {
+  return [...text.matchAll(/certificate SHA-256 digest:\s*([0-9a-f]{64})/gi)].map(m => m[1]!.toLowerCase());
+}
+
+/** 正式版必须只有一个签名者，而且是那张固定的证书 */
+export function assertReleaseCert(certs: readonly string[]): string[] {
+  if (certs.length === 1 && certs[0] === RELEASE_CERT_SHA256) return [];
+  return [`签名证书不对：${certs.join('、') || '没有签名'}，应为 ${RELEASE_CERT_SHA256}。这个包装不到旧版上面，不要发出去`];
 }
 
 export interface ApkEntry {
@@ -203,13 +243,15 @@ export function assertPortrait(manifestXml: string): void {
   }
 }
 
-export function assertApk(info: Badging, manifestXml: string, resources: string, bytes: number, entries: ApkEntry[]): string[] {
+export function assertApk(expected: ApkIdentity, info: Badging, manifestXml: string, resources: string, bytes: number, entries: ApkEntry[]): string[] {
   const problems: string[] = [];
-  if (info.packageName !== 'com.mengzhua.kahe') problems.push(`包名是 ${info.packageName}`);
-  if (info.versionName !== '0.2.0' || info.versionCode !== '2') problems.push(`版本是 ${info.versionName}（${info.versionCode}）`);
+  if (info.packageName !== expected.packageName) problems.push(`包名是 ${info.packageName}，应为 ${expected.packageName}`);
+  if (info.versionName !== expected.versionName || info.versionCode !== expected.versionCode) {
+    problems.push(`版本是 ${info.versionName}（${info.versionCode}），应为 ${expected.versionName}（${expected.versionCode}）`);
+  }
   if (info.minSdk !== '26') problems.push(`minSdk 是 ${info.minSdk}`);
   if (info.targetSdk !== '37') problems.push(`targetSdk 是 ${info.targetSdk}`);
-  if (info.label !== '萌爪卡盒') problems.push(`应用名是 ${info.label}`);
+  if (info.label !== expected.label) problems.push(`应用名是 ${info.label}，应为 ${expected.label}`);
   if (info.permissions.includes('android.permission.INTERNET')) problems.push('带了 INTERNET 权限');
   try {
     assertPortrait(manifestXml);

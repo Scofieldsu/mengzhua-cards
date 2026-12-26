@@ -1,18 +1,18 @@
 # 萌爪卡盒
 
-原创动物卡片盲盒 Android 单机游戏：花爪爪币开盲盒，收集真实感萌猫卡片和 Q 版漫画卡片，把喜欢的卡摆上展示墙产出爪爪币；集齐一个系列就能领养一只 Q 版宠物，在家里养。
+原创动物卡片盲盒 Android 单机游戏：花爪爪币开盲盒，收集真实感萌猫卡片和 Q 版漫画卡片，把喜欢的卡摆上展示墙产出爪爪币；集齐一个系列就能领养一只 Q 版宠物，在家里养；乐园里有 6 个小游戏，可以一直玩。
 
 > 第一季的 8 个开发阶段都已完成：可以在电脑浏览器里玩（见「试玩」），也能打出安卓 APK（见「本地开发」；还没有在真机上测过帧率）。每个阶段做了什么，见[开发记录](docs/development-log.md)。「卡面画廊」和「开盒动画」两节是程序实际渲染的截图（桌面 Chrome 里的开发页面，不是 Android 真机截图）；「预览（设计稿）」里是设计阶段的效果图，图里的名称、价格和数字有的还是占位，以设计文档为准。卡片里的猫咪照片由 AI 生成。
 
 ## 试玩
 
-集齐一个系列的 9 款日常版就能领养对应的 Q 版宠物，在房间里摸摸、喂零食、玩玩具、换装；商店卖衣服、玩具和零食。宠物是 SVG，不使用 three.js，入口包里仍然没有 three。展示墙仍是 three.js 的 3D 墙面。运行 `npm run dev` 后打开 http://localhost:5173/dev/app.html ，用的是 `public/assets` 里的正式图片和一份玩了一阵的存档（1 万多爪爪币、展示墙上 6 张卡）；`?save=pets` 是三只宠物和几件玩具，`?save=adopt` 是可以领养团子的存档。存档只在内存里，刷新就回到开头。宠物画廊在 http://localhost:5173/dev/pets.html ，展示墙近景在 http://localhost:5173/dev/wall.html 。
+集齐一个系列的 9 款日常版就能领养对应的 Q 版宠物，在房间里摸摸、喂零食、玩玩具、换装；商店卖衣服、玩具和零食。宠物是 SVG，不使用 three.js，入口包里仍然没有 three。展示墙仍是 three.js 的 3D 墙面。运行 `npm run dev` 后打开 http://localhost:5173/dev/app.html ，用的是 `public/assets` 里的正式图片和一份玩了一阵的存档（1 万多爪爪币、展示墙上 6 张卡）；`?save=pets` 是三只宠物和几件玩具，`?save=crowd` 是 14 只宠物、住三间房，`?save=adopt` 是可以领养团子的存档。存档只在内存里，刷新就回到开头。宠物画廊在 http://localhost:5173/dev/pets.html ，展示墙近景在 http://localhost:5173/dev/wall.html 。
 
 地址后面可以加参数换存档和环境（多个参数用 `&` 连起来）：
 
 - `?save=new` 新玩家（第一次打开），`?save=corrupt` 主存档和备份都坏了、`?save=backup` 主存档坏了但备份完好、`?save=future` 存档来自更新的版本
 - `?kv=local` 用浏览器真正的 localStorage 存档，刷新后还在（这时忽略 `save`）
-- `?route=dex`、`wall`、`home`、`tasks`、`settings`、`style:cat-orange-01`、`dress:cat-orange`、`shop:wear`（或 `shop:toy`、`shop:snack`）、`adopt:cat-sweets` 直接打开某一页
+- `?route=dex`、`wall`、`home`、`park`、`shards`、`game:merge`（或 `match3`、`catch`、`memory`、`duel`、`defense`）、`settings`、`style:cat-orange-01`、`dress:cat-orange`、`shop:wear`（或 `shop:toy`、`shop:snack`）、`adopt:cat-sweets` 直接打开某一页
 - `?gl=0` 开盒舞台用 2D 版本、展示墙用平面网格，`?seed=1` 固定开盒结果，`?now=fixed` 把时间固定在 2026-12-01 10:00
 
 `npm run dev` 后直接打开 http://localhost:5173/ 是正式入口：存档在 localStorage 里。所有款式都显示正式 WebP。
@@ -75,9 +75,19 @@ three.js 搭的开盒舞台，三档盒子各有自己的开法（纸盒弹盖�
 - **款式和概率**：每个系列 8 个常规款加 1 个隐藏款。普通款 80%、稀有款 17%、隐藏款 3%；同一系列连续 40 盒必出隐藏款。
 - **图鉴**：集齐一个系列的日常版奖励 500 爪爪币和系列限定卡背；三个版本全部集齐奖励 5000 爪爪币。
 - **展示墙**：起始 6 格，用爪爪币最多解锁到 12 格。墙上每张卡每小时产币（普通款 10、稀有款 30、隐藏款 80，再乘版本倍率 1～10 倍）；同系列 3 张加 10%、4 张加 20%，格子摆满再加 10%；离线最多累计 8 小时。
-- **其他收入**：分解重复卡、7 天循环签到（第 7 天送精品盒券）、每日任务。
+- **乐园**：6 个小游戏，赢了给爪爪币、乐园经验和萌爪碎片。每天前 10 局给全额爪爪币，之后给四成，不限局数；展示墙产量越高，每局给得越多。
+  - 合成大萌宠（两只一样的合成大一号，比分数）、接零食大作战（60 秒，比分数）
+  - 爪爪消消乐 100 关、翻卡对对碰 30 关（用自己收藏的卡面当牌）
+  - 萌宠小队 40 关（选三张卡上场的回合制对战）、守护小鱼干 30 关（塔防）
+- **乐园等级**：经验升级，每级送爪爪币，每 5 级送盒子券；5 / 10 / 15 / 20 级解锁海獭、柯尔鸭、水豚、极地邮局四个系列。
+- **萌爪碎片**：40 片换一张还没有的普通或稀有日常版卡，自己挑。
+- **其他收入**：分解重复卡、7 天循环签到（第 7 天送精品盒券）、每日任务（每天 5 个）、每周挑战（每周 3 个，奖励是盒子券和碎片）。
 - **宠物之家**：集齐一个系列的日常版，就能领养这个系列的宠物，在家里摸摸、喂零食、玩玩具、换装来提升亲密度。亲密度只升不降，共 10 级，每级送爪爪币或免费盒券，满级解锁这只宠物的专属装扮。宠物商店卖衣服（头饰、颈饰、身体）、玩具和零食。
-- **第一季**：橘猫、布偶猫、英短蓝猫、暹罗猫 4 个写实系列，加上喵喵甜品屋（日系软萌厚涂）、喵侠传（国风水墨）、喵喵上班族（美式卡通）3 个 Q 版漫画系列，共 7 个系列 63 款；狗和小宠物系列之后上。
+- **系列**：共 27 个系列 243 款，每张卡有自己的名字、台词和签名。
+  - 猫：橘猫、布偶猫、英短蓝猫、暹罗猫、缅因猫、阿比西尼亚猫、德文猫，加上 Q 版的喵喵甜品屋（日系软萌厚涂）、喵侠传（国风水墨）、喵喵上班族（美式卡通）。
+  - 狗：柴犬、柯基、金毛、哈士奇，加上 Q 版的云朵面包房（羊毛毡萨摩耶）、奶油下午茶（水彩比熊）、星际牧羊队（复古漫画边牧）。
+  - 其他宠物：小熊猫、企鹅、兔子、仓鼠、大熊猫、海獭、柯尔鸭、水豚，加上 Q 版的森林杂货铺（粘土刺猬）、极地邮局（蜡笔海豹）。
+  - 海獭、柯尔鸭、水豚、极地邮局在乐园 5 / 10 / 15 / 20 级解锁。
 
 ## 技术栈
 
@@ -85,7 +95,7 @@ three.js 搭的开盒舞台，三档盒子各有自己的开法（纸盒弹盖�
 - 界面 Preact，3D 场景 three.js（只用在开盒和展示墙，按需加载，three 打进同一个共享包，不进入口包），宠物是 SVG + CSS 动画
 - Android 用 Capacitor 打包
 
-游戏逻辑是不依赖界面的纯函数：每个动作接收当前存档、参数和 `{ now, rng }`，返回新存档和事件，不修改传入的存档，所以时间和随机结果在测试里都能固定。所有数值集中在 `src/config/economy.ts`。
+游戏逻辑是不依赖界面的纯函数：每个动作接收当前存档、参数和 `{ now, rng }`，返回新存档和事件，不修改传入的存档，所以时间和随机结果在测试里都能固定。收藏和宠物的数值在 `src/config/economy.ts`，乐园的在 `src/config/park.ts`，小游戏自己的规则数值在 `src/games/`。
 
 ## 本地开发
 
@@ -102,6 +112,11 @@ npm run test:visual:preview # 同一套截图测试跑在生产包上：连开�
 npm run build               # 类型检查 + 构建到 dist/，最后检查 three 不在入口包里
 npm run content:build       # 把 content-src 里的源图做成 public/assets 下的 WebP
 npm run content:import -- --file <图片> --series <系列 id> --slot <01–08|sp|fur>
+npm run content:import-list -- --list <清单.json>
+                            # 一次导入很多张，清单是 { "<系列 id>": { "<槽位>": "<图片>" } }
+node scripts/tune-match3.ts  # 改了消消乐的规则后重调每关步数和目标；tune-duel.ts、tune-defense.ts 调另外两个。结果写进 src/games/<id>/tuned.json
+node scripts/simulate-economy.ts 12
+                            # 模拟每天玩 12 局的玩家，看小游戏收入和挂机收入各多少
 npm run fonts:subset        # 按卡面用字重新子集化字体（需要本机 fontTools，不进 package.json）
 npm run android:sync        # 构建网页并同步进 android/
 npm run android:debug       # 同步后打调试 APK（debug 签名）
@@ -112,7 +127,7 @@ npm run android:check -- debug|release
 
 安卓打包需要 JDK 21 和 Android SDK（build-tools 37.0.0），脚本自己找，不改系统环境变量：`JAVA_HOME` 不是 21 就去找 `%LOCALAPPDATA%\Programs\Microsoft\jdk-21*`；SDK 先看 `android/local.properties` 的 `sdk.dir`，没有就用 `%LOCALAPPDATA%\Android\Sdk` 并写进这个不提交的文件。
 
-发布包的密钥库在 `%USERPROFILE%\.mengzhua\`：`mengzhua.jks` 和写着密码的 `signing.properties`，第一次 `npm run android:release` 时生成，不在仓库里。把这个目录备份到仓库以外的地方；丢了就不能给已经安装的包升级。
+发布包的密钥库在 `%USERPROFILE%\.mengzhua\`：`mengzhua.jks` 和写着密码的 `signing.properties`，不在仓库里。找不到时打包会报错，不会生成新的：换了密钥的包装不到旧版上面。把这个目录备份到仓库以外的地方；丢了就不能给已经安装的包升级。
 
 `test:visual:update` 只重拍超过容差的图；改了样式想让基准图完全跟上时用 `npx playwright test --update-snapshots=all`，看过新图再提交。
 
@@ -159,16 +174,17 @@ npm run content:import -- --file C:\path\to\new.png --series cat-ragdoll --slot 
 python -m pip install --user fonttools brotli
 ```
 
-`tests/font-charset.test.ts` 会在内容里出现子集没有的字时失败。`tests/content-assets.test.ts` 会在缺图没写入待生成清单、或者清单里的图已经有了文件时失败。清单变成 `[]` 就表示 70 张齐了。
+`tests/font-charset.test.ts` 会在内容里出现子集没有的字时失败。`tests/content-assets.test.ts` 会在缺图没写入待生成清单、或者清单里的图已经有了文件时失败。清单变成 `[]` 就表示 270 张齐了。
 
 ## 目录结构
 
 ```
 src/
   cards/        卡面渲染：Canvas 画家、效果层、卡片组件
-  content/      动物、系列、款式、宠物和商店商品（第一季 7 个猫系列）
-  config/       economy.ts：价格、概率、产量、奖励等全部数值
-  engine/       纯逻辑：抽卡、图鉴、展示墙、每日、宠物、商店、玩家动作
+  content/      动物、系列、款式、宠物和商店商品（第一季 7 个猫系列各一个文件，后来的 20 个系列在 v2-series.json）
+  config/       economy.ts：价格、概率、产量、奖励；park.ts：乐园的奖励、等级、任务
+  engine/       纯逻辑：抽卡、图鉴、展示墙、每日、宠物、商店、乐园、玩家动作
+  games/        6 个小游戏的规则（纯函数，随机数由种子决定）和自动玩家，界面在 ui/games/
   pets/         矢量 Q 版宠物：动作模板、品种、衣服、房间和行为
   save/         存档校验、版本迁移、主存档 + 备份 + 恢复位读写
   three/        3D 场景：opening/ 是开盒舞台，wall/ 是展示墙；不支持 WebGL 时分别降级为 2D 翻卡和 CSS 网格
@@ -190,6 +206,7 @@ docs/
 
 - [设计文档](docs/superpowers/specs/2026-11-30-mengzhua-android-app-design.md)：玩法、数值、卡面和盒子设计、技术架构、错误处理
 - [宠物之家与 Q 版系列设计文档](docs/superpowers/specs/2026-12-01-mengzhua-pets-design.md)：Q 版系列、领养和亲密度、宠物商店、矢量宠物画法、存档第 2 版
+- [0.3.0 新画面新动物、0.4.0 乐园设计](docs/superpowers/specs/2026-12-26-mengzhua-v03-v04-design.md)，以及[重画系列的画面说明](docs/superpowers/specs/2026-12-26-mengzhua-v03-art-brief.md)
 - [开发记录](docs/development-log.md)：8 个阶段各做了什么、测试数量怎么涨上来的
 - [实现计划](docs/superpowers/plans/)：每个阶段一份
 - [设计稿源文件](docs/superpowers/specs/2026-11-30-mengzhua-prototypes/)：上面效果图的 HTML 和 AI 生成的猫咪照片

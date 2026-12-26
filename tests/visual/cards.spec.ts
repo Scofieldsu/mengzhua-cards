@@ -47,7 +47,7 @@ test.describe('高像素比（DPR 3）', () => {
   });
 });
 
-test('完整画廊：75 张卡都画好，没有报错', async ({ page }) => {
+test('完整画廊：87 张卡都画好，没有报错', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => {
@@ -56,9 +56,9 @@ test('完整画廊：75 张卡都画好，没有报错', async ({ page }) => {
   });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/dev/gallery.html');
-  await expect(page.locator('.mz-card')).toHaveCount(75);
-  // 等到没有一张卡还没画好（而不是只等第一张）。75 = 原来 47 张，加上 14 个新系列各两张。
+  await expect(page.locator('.mz-card')).toHaveCount(87);
+  // 等到没有一张卡还没画好（而不是只等第一张）。87 = 原来 47 张，加上 20 个新系列各两张。
   await expect(page.locator('.mz-card:not([data-ready="true"])')).toHaveCount(0);
-  await expect(page.locator('.mz-card[data-state="ready"]')).toHaveCount(75);
+  await expect(page.locator('.mz-card[data-state="ready"]')).toHaveCount(87);
   expect(errors).toEqual([]);
 });

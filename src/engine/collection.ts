@@ -1,8 +1,14 @@
 import { getSeries } from '../content';
-import { EDITIONS, editionOf, type Edition, type Variant } from '../content/types';
+import { EDITIONS, editionOf, type Edition, type Series, type Variant } from '../content/types';
 import { ECONOMY } from '../config/economy';
+import { parkLevel } from './park';
 import type { CardInstance, SaveState } from './state';
 import { cardBaseRate } from './wall';
+
+/** 这个系列现在能不能开：带 parkLevel 的要乐园升到那一级 */
+export function isSeriesOpen(state: SaveState, series: Series): boolean {
+  return series.parkLevel === undefined || parkLevel(state.park.xp) >= series.parkLevel;
+}
 
 export function ownedEditions(state: SaveState, styleId: string): Set<Edition> {
   return new Set(state.cards.filter(c => c.styleId === styleId).map(c => editionOf(c.variant)));

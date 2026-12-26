@@ -3,6 +3,7 @@ import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { PoseId } from '../src/pets/poses';
 import { adoptablePets, coinShortfall, giftLabel, levelEnds, petPanel, shopRows } from '../src/ui/model/pets';
+import { ROOM_SIZE, roomCount, roomRange } from '../src/ui/model/home';
 import { usePoseHold } from '../src/ui/screens/HomeScreen';
 import { feedbackFor } from '../src/ui/store';
 import { T0, days, freshState } from './helpers';
@@ -47,6 +48,25 @@ describe('宠物面板', () => {
     expect(shopRows(s, 'snack').find(row => row.id === 'fish')).toMatchObject({ stock: 2, effect: '+5 亲密度' });
     expect(coinShortfall(100, 180, 2)).toBe(260);
     expect(coinShortfall(500, 180, 2)).toBe(0);
+  });
+});
+
+describe('家里分房间', () => {
+  it('6 只以内一间房；再多就分房，最后一间往前凑满，每只都住得到', () => {
+    expect([0, 1, 6, 7, 12, 13, 27].map(roomCount)).toEqual([1, 1, 1, 2, 2, 3, 5]);
+    expect(roomRange(0, 0)).toEqual([0, 0]);
+    expect(roomRange(3, 0)).toEqual([0, 3]);
+    expect(roomRange(7, 1)).toEqual([1, 7]);
+    expect(roomRange(7, 9)).toEqual([1, 7]);
+    for (let n = 0; n <= 27; n++) {
+      const seen = new Set<number>();
+      for (let r = 0; r < roomCount(n); r++) {
+        const [from, to] = roomRange(n, r);
+        expect(to - from).toBeLessThanOrEqual(ROOM_SIZE);
+        for (let i = from; i < to; i++) seen.add(i);
+      }
+      expect(seen.size, String(n)).toBe(n);
+    }
   });
 });
 

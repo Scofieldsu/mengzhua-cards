@@ -21,7 +21,7 @@ export function installBackButton(store: Store, now: () => number, { watch = wat
       route: snap.route,
       answer: (id, value) => store.answer(id, value),
       dismissCelebration: id => store.dismissCelebration(id),
-      leaveImmersive: () => store.setImmersive(false),
+      leaveImmersive: () => store.leaveImmersive(),
       go: route => store.go(route as Route),
       toast: text => store.toast(text),
       exit,

@@ -13,6 +13,7 @@ export interface SeriesBase {
   art: ArtStyle;
   /** 图片目录，如 assets/content/cat/orange */
   dir: string;
+  parkLevel?: number;
 }
 
 export function defineSeries(base: SeriesBase, specs: StyleSpec[]): Series {

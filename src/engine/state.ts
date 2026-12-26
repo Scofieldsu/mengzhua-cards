@@ -1,9 +1,11 @@
+import type { GameId, ParkCounter } from '../config/park';
 import type { Slot } from '../content/shop';
 import type { BoxTier, Variant } from '../content/types';
 import { ECONOMY } from '../config/economy';
+import { emptyPark, mondayKey } from './park';
 import { localDateKey } from './time';
 
-export const SAVE_VERSION = 2 as const;
+export const SAVE_VERSION = 3 as const;
 
 export interface CardInstance {
   id: string;
@@ -63,6 +65,35 @@ export function emptyPets(date: string): PetsState {
   return { adopted: [], items: [], snacks: {}, today: { date, perPet: {} } };
 }
 
+/** 一个小游戏的成绩。stars[i] 是第 i + 1 关的星数，长度就是过到第几关；没有关卡的游戏一直是空的 */
+export interface GameRecord {
+  plays: number;
+  best: number;
+  stars: number[];
+}
+
+export type ParkCounts = Partial<Record<ParkCounter, number>>;
+
+export interface ParkState {
+  /** 累计经验，只增不减 */
+  xp: number;
+  /** 已发过升级礼物的最高等级，从 1 开始 */
+  giftedLevel: number;
+  shards: number;
+  games: Record<GameId, GameRecord>;
+  /** shards 是今天从小游戏得到的碎片，有每日上限 */
+  day: { date: string; counts: ParkCounts; shards: number };
+  week: { monday: string; counts: ParkCounts; claimed: string[] };
+}
+
+/** 当前版本不认识的内容（来自更新的版本，或以后下架的款式），原样存着，认识了再放回去 */
+export interface SetAside {
+  cards: CardInstance[];
+  pets: PetState[];
+  items: string[];
+  snacks: Record<string, number>;
+}
+
 export interface SaveState {
   version: typeof SAVE_VERSION;
   createdAt: number;
@@ -79,6 +110,9 @@ export interface SaveState {
   cosmetics: { cardBacks: string[] };
   settings: { haptics: boolean; skipAnimation: boolean };
   pets: PetsState;
+  park: ParkState;
+  /** 没有要单独存的就没有这个键 */
+  setAside?: SetAside;
 }
 
 export function createNewSave(now: number): SaveState {
@@ -97,5 +131,6 @@ export function createNewSave(now: number): SaveState {
     cosmetics: { cardBacks: [] },
     settings: { haptics: true, skipAnimation: false },
     pets: emptyPets(localDateKey(now)),
+    park: emptyPark(localDateKey(now), mondayKey(now)),
   };
 }

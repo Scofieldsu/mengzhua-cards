@@ -7,6 +7,12 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// 版本号只写在 package.json。versionCode 由它算出来（0.2.1 → 201），版本涨它就涨，手机才肯覆盖安装。
+// 算法和 scripts/lib/android-tool.ts 的 versionCodeOf 一样
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json'), 'UTF-8').version
+def versionParts = appVersion.tokenize('.')*.toInteger()
+def appVersionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+
 android {
     namespace = "com.mengzhua.kahe"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -14,8 +20,8 @@ android {
         applicationId "com.mengzhua.kahe"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "0.2.0"
+        versionCode appVersionCode
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -24,6 +30,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // 调试包签名和正式版不同，同包名会逼人先卸载正式版，存档就没了。换成另一个包名，两个能同时装
+            applicationIdSuffix ".debug"
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

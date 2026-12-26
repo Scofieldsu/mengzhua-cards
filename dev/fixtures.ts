@@ -1,10 +1,11 @@
+import { PETS, SERIES } from '../src/content';
 import type { Variant } from '../src/content/types';
 import { createNewSave, type CardInstance, type SaveState } from '../src/engine/state';
 import { HOUR_MS, localDateKey } from '../src/engine/time';
 import { BACKUP_KEY, MAIN_KEY, memoryKV, type KV } from '../src/save/storage';
 
 /** 开发页 ?save= 的几种存档 */
-export const FIXTURE_SAVES = ['new', 'mid', 'corrupt', 'backup', 'future', 'pets', 'adopt'] as const;
+export const FIXTURE_SAVES = ['new', 'mid', 'corrupt', 'backup', 'future', 'pets', 'adopt', 'crowd'] as const;
 export type FixtureSave = (typeof FIXTURE_SAVES)[number];
 
 /** 截图用的固定时间：2026-12-01 10:00（本机时区） */
@@ -78,6 +79,18 @@ export function petsGame(now: number): SaveState {
   return s;
 }
 
+/** 前 21 个系列都集齐了，领养了 14 只：一间房住不下 */
+export function crowdGame(now: number): SaveState {
+  const s = petsGame(now);
+  s.rewards.dailySet = SERIES.slice(0, 21).map(x => x.id);
+  s.pets.adopted = PETS.slice(0, 14).map((pet, i) => ({
+    seriesId: pet.seriesId, name: pet.defaultName, affinity: 0, giftedLevel: 1,
+    outfit: { head: null, neck: null, body: null }, worn: [], adoptedAt: now - (14 - i) * HOUR_MS,
+  }));
+  s.pets.today.perPet = {};
+  return s;
+}
+
 /** 甜品屋日常版已集齐，还没领养 */
 export function adoptGame(now: number): SaveState {
   const s = createNewSave(now);
@@ -102,6 +115,8 @@ export function fixtureKV(save: FixtureSave, now: number): KV & { data: Record<s
       return memoryKV({ [MAIN_KEY]: JSON.stringify(petsGame(now)) });
     case 'adopt':
       return memoryKV({ [MAIN_KEY]: JSON.stringify(adoptGame(now)) });
+    case 'crowd':
+      return memoryKV({ [MAIN_KEY]: JSON.stringify(crowdGame(now)) });
   }
 }
 

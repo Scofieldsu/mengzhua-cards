@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  breakDown, checkin, claimDailyAllBonus, claimDailyTask, collectWall, openBox, placeOnWall, removeFromWall,
+  breakDown, checkin, claimDailyAllBonus, claimDailyTask, claimWeeklyTask, collectWall, exchangeShards, finishGame, openBox, placeOnWall, removeFromWall,
   settleWall, unlockWallSlot, updateSettings, type ActionResult, type Ctx,
 } from '../src/engine/actions';
+import { GAME_IDS, LEVEL_COUNT, type GameId } from '../src/config/park';
+import { weeklyTasks } from '../src/engine/park';
 import { mulberry32 } from '../src/engine/rng';
 import type { SaveState } from '../src/engine/state';
 import { validateSave } from '../src/save/schema';
@@ -49,8 +51,19 @@ describe('端到端会话', () => {
     const dup = s.cards.find(c => breakDown(s, { cardId: c.id }, ctx(T0 + hours(5))).ok);
     expect(dup).toBeDefined();
     await run(breakDown(s, { cardId: dup!.id }, ctx(T0 + hours(5))));
-    await run(claimDailyTask(s, { taskId: 'breakdown1' }, ctx(T0 + hours(5))));
+
+    // 小游戏：六个各玩一局，消消乐连过几关；做完剩下的任务，拿全勤、周挑战，碎片换卡
+    const play = (game: GameId, level: number, stars = 3) => run(finishGame(s, { game, level, score: 1500, stars, won: true, progress: 1, seconds: 90 }, ctx(T0 + hours(5))));
+    for (const game of GAME_IDS) await play(game, LEVEL_COUNT[game] > 0 ? 1 : 0);
+    for (let level = 2; level <= 20; level++) await play('match3', level);
+    await run(finishGame(s, { game: 'duel', level: 2, score: 120, stars: 0, won: false, progress: 0.4, seconds: 60 }, ctx(T0 + hours(5))));
+    for (const id of ['play3', 'stars5', 'memory1']) await run(claimDailyTask(s, { taskId: id }, ctx(T0 + hours(5))));
     await run(claimDailyAllBonus(s, ctx(T0 + hours(5))));
+    for (const t of weeklyTasks(s, T0 + hours(5))) if (t.done) await run(claimWeeklyTask(s, { taskId: t.id }, ctx(T0 + hours(5))));
+    expect(s.park.week.claimed.length).toBeGreaterThan(0);
+    s = { ...s, park: { ...s.park, shards: 40 } };
+    await run(exchangeShards(s, { styleId: 'cat-british-01' }, ctx(T0 + hours(5))));
+    expect(s.cards.at(-1)).toMatchObject({ styleId: 'cat-british-01', variant: 'daily' });
 
     // 设置、进后台结算、跨日后继续玩
     await run(updateSettings(s, { haptics: false }));

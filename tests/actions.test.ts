@@ -37,6 +37,9 @@ describe('开盒', () => {
     expect(openBox(freshState(), { seriesId: 'cat-orange', tier: 'deluxe', useTicket: true }, ctx())).toEqual({ ok: false, error: 'no_ticket' });
     expect(openBox(freshState(), { seriesId: 'cat-orange', tier: 'deluxe', useTicket: false }, ctx())).toEqual({ ok: false, error: 'insufficient_coins' });
     expect(openBox(freshState(), { seriesId: 'cat-nope', tier: 'basic', useTicket: false }, ctx())).toEqual({ ok: false, error: 'unknown_series' });
+    const rich = freshState({ coins: 5000 });
+    expect(openBox(rich, { seriesId: 'other-otter', tier: 'basic', useTicket: false }, ctx())).toEqual({ ok: false, error: 'series_locked' });
+    expect(openBox(rich, { seriesId: 'other-panda', tier: 'basic', useTicket: false }, ctx()).ok).toBe(true);
   });
 
   it('同款同版本第二张不是 NEW', () => {
@@ -194,7 +197,7 @@ describe('签到', () => {
 });
 
 describe('每日任务', () => {
-  it('完成后领取，不能重复领；三项都完成才能领额外奖励', () => {
+  it('完成后领取，不能重复领；今天的五项都完成才能领额外奖励', () => {
     let s = freshState({ coins: 1000 });
     expect(claimDailyTask(s, { taskId: 'open3' }, ctx())).toEqual({ ok: false, error: 'task_not_done' });
     expect(claimDailyTask(s, { taskId: 'nope' }, ctx())).toEqual({ ok: false, error: 'unknown_task' });
@@ -205,7 +208,7 @@ describe('每日任务', () => {
     expect(claimDailyAllBonus(claimed.state, ctx())).toEqual({ ok: false, error: 'task_not_done' });
     const done = structuredClone(claimed.state);
     done.daily.collected = 1;
-    done.daily.brokeDown = 1;
+    done.park.day.counts = { plays: 3, stars: 5, 'play:memory': 1 };
     const bonus = ok(claimDailyAllBonus(done, ctx()));
     expect(bonus.events).toEqual([{ type: 'coinsGained', amount: 150, source: 'task' }]);
     expect(claimDailyAllBonus(bonus.state, ctx())).toEqual({ ok: false, error: 'already_claimed' });
@@ -213,9 +216,12 @@ describe('每日任务', () => {
 
   it('第二天任务重置', () => {
     let s = freshState();
-    for (let i = 0; i < 3; i++) s = ok(openBox(s, { seriesId: 'cat-orange', tier: 'basic', useTicket: true }, ctx())).state;
-    s = ok(claimDailyTask(s, { taskId: 'open3' }, ctx())).state;
-    expect(claimDailyTask(s, { taskId: 'open3' }, ctx(T0 + days(1)))).toEqual({ ok: false, error: 'task_not_done' });
+    s.daily.collected = 1;
+    s = ok(claimDailyTask(s, { taskId: 'collect1' }, ctx())).state;
+    expect(s.daily.claimed).toEqual(['collect1']);
+    // 第二天抽到的五个里还有「收取展示墙」：进度和领取记录都从头来
+    expect(claimDailyTask(s, { taskId: 'collect1' }, ctx(T0 + days(1)))).toEqual({ ok: false, error: 'task_not_done' });
+    expect(claimDailyTask(s, { taskId: 'open3' }, ctx(T0 + days(1)))).toEqual({ ok: false, error: 'unknown_task' });
   });
 });
 

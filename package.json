@@ -1,7 +1,7 @@
 {
   "name": "mengzhua-kahe",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "test:visual:preview": "node scripts/visual-preview.mjs",
     "content:build": "node scripts/content-images.ts build",
     "content:import": "node scripts/content-images.ts import",
+    "content:import-list": "node scripts/content-images.ts import-list",
     "fonts:subset": "node scripts/subset-fonts.ts",
     "android:sync": "node scripts/android.ts sync",
     "android:debug": "node scripts/android.ts debug",

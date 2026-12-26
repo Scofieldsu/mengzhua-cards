@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mulberry32 } from '../src/engine/rng';
 import { Services } from '../src/ui/hooks';
 import { PerfHud, perfEnabled, resetPerfForTests, tapVersion } from '../src/ui/perf';
+import type { SaveCare } from '../src/ui/saveCare';
 import { SettingsScreen } from '../src/ui/screens/SettingsScreen';
 import { Store } from '../src/ui/store';
 import { fakeRoot, findAll, fire, type FakeNode } from './dom-fake';
@@ -99,7 +100,8 @@ describe('设置页的版本行', () => {
   function settings() {
     const store = new Store(freshState(), { now: () => T0, rng: mulberry32(7), save: async () => true });
     const root = fakeRoot();
-    act(() => render(h(Services.Provider, { value: { store, haptics: { impact() {} }, forceFallback: false } }, h(SettingsScreen, { back: { name: 'open' } })), root));
+    const care = { info: () => new Promise(() => {}) } as unknown as SaveCare;
+    act(() => render(h(Services.Provider, { value: { store, care, haptics: { impact() {} }, forceFallback: false } }, h(SettingsScreen, { back: { name: 'open' } })), root));
     const [row] = findAll(root, n => n.getAttribute('role') === 'button');
     return { root, row: row! };
   }

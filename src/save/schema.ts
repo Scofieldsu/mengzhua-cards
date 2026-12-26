@@ -1,4 +1,5 @@
 import { ECONOMY } from '../config/economy';
+import { GAME_IDS } from '../config/park';
 import { getStyle } from '../content';
 import { getPet } from '../content/pets';
 import { getItem, type Slot } from '../content/shop';
@@ -52,7 +53,7 @@ function petsOk(pets: unknown): boolean {
   return true;
 }
 
-function petOk(pet: unknown, owned: Set<string>): boolean {
+export function petOk(pet: unknown, owned: Set<string>): boolean {
   if (!isObj(pet) || !isStr(pet.seriesId) || getPet(pet.seriesId) === undefined) return false;
   if (!isStr(pet.name) || normalizePetName(pet.name) !== pet.name) return false;
   if (!isNonNegInt(pet.affinity) || !isInt(pet.giftedLevel) || pet.giftedLevel < 1 || pet.giftedLevel > 10) return false;
@@ -82,6 +83,26 @@ function petOk(pet: unknown, owned: Set<string>): boolean {
 function dayOk(count: unknown): boolean {
   if (!isObj(count) || !isNonNegInt(count.pats) || !isNonNegInt(count.snacks) || !isStrArr(count.toys)) return false;
   return true;
+}
+
+const countsOk = (x: unknown): boolean => isObj(x) && Object.values(x).every(isNonNegInt);
+
+/** 乐园存档。不查星数是不是超过关卡总数：以后减少关卡不会让旧存档失效 */
+function parkOk(park: unknown): boolean {
+  if (!isObj(park) || !isNonNegInt(park.xp) || !isInt(park.giftedLevel) || park.giftedLevel < 1 || !isNonNegInt(park.shards)) return false;
+  const { games, day, week } = park;
+  if (!isObj(games) || !isObj(day) || !isObj(week)) return false;
+  return GAME_IDS.every(id => {
+    const g = games[id];
+    return isObj(g) && isNonNegInt(g.plays) && isNonNegInt(g.best) && Array.isArray(g.stars) && g.stars.every(n => isInt(n) && n >= 1 && n <= 3);
+  })
+    && isDateKey(day.date) && countsOk(day.counts) && isNonNegInt(day.shards)
+    && isDateKey(week.monday) && countsOk(week.counts) && isStrArr(week.claimed);
+}
+
+/** 单独存放的内容只看外形：里面本来就是当前版本不认识的东西 */
+function setAsideOk(a: unknown): boolean {
+  return a === undefined || (isObj(a) && Array.isArray(a.cards) && Array.isArray(a.pets) && isStrArr(a.items) && isObj(a.snacks));
 }
 
 function isCard(c: unknown): boolean {
@@ -133,7 +154,7 @@ export function validateSave(x: unknown): x is SaveState {
     && isObj(rewards) && isStrArr(rewards.dailySet) && isStrArr(rewards.fullSet)
     && isObj(cosmetics) && isStrArr(cosmetics.cardBacks)
     && isObj(settings) && isBool(settings.haptics) && isBool(settings.skipAnimation);
-  if (!basic || !petsOk(x.pets)) return false;
+  if (!basic || !petsOk(x.pets) || !parkOk(x.park) || !setAsideOk(x.setAside)) return false;
   const cards = x.cards as { id: string }[];
   return cardIdsConsistent(cards, x.nextCardId as number)
     && slotsConsistent((wall as Obj).slots as (string | null)[], (wall as Obj).unlocked as number, cards);

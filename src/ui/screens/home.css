@@ -16,6 +16,8 @@
   min-height: 0;
 }
 .mz-home-stage {
+  /* 宠物按远近分层，不能盖到舞台外面的横幅和面板 */
+  isolation: isolate;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -68,6 +70,20 @@
 }
 .mz-home-card {
   bottom: 16px;
+}
+.mz-room-switch {
+  position: absolute;
+  left: 16px;
+  top: 60px;
+  z-index: 2;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 13px;
+  background: rgba(255, 252, 248, 0.94);
+  color: var(--mz-accent-dark);
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(80, 40, 10, 0.12);
 }
 .mz-pet-panel {
   position: absolute;
